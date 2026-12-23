@@ -3,9 +3,9 @@
 [![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://inventory-optimizer-rm.streamlit.app)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
 
-A zero-storage, browser-based **Inventory Optimization & Working Capital Diagnostic Engine** built for small-to-mid-sized manufacturers, traders, and D2C/e-commerce operations.
+A session-only, browser-based **Inventory Optimization & Working Capital Diagnostic Engine** built for small-to-mid-sized manufacturers, traders, and D2C/e-commerce operations.
 
-🔗 **Live App:** [https://inventory-optimizer-rm.streamlit.app](https://inventory-optimizer-rm.streamlit.app)
+
 
 ---
 
