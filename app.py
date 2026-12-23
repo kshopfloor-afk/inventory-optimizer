@@ -263,7 +263,13 @@ def load_sample_datasets():
 
 # --- CORE CALCULATION ENGINE ---
 def _parse_dates(series):
-    return pd.to_datetime(series, dayfirst=True, errors='coerce')
+    """ISO dates (2026-01-05) are read year-first; everything else (25/04/2026) day-first."""
+    s = series.astype(str).str.strip()
+    iso = s.str.match(r'^\d{4}-\d{1,2}-\d{1,2}')
+    out = pd.Series(pd.NaT, index=series.index, dtype='datetime64[ns]')
+    out[iso] = pd.to_datetime(s[iso], format='ISO8601', errors='coerce')
+    out[~iso] = pd.to_datetime(s[~iso], format='mixed', dayfirst=True, errors='coerce')
+    return out
 
 def calculate_inventory_metrics(df_master, df_issues, df_po, csl_param, h_cost_pct, po_cost):
     df_issues['Date'] = _parse_dates(df_issues['Date'])
@@ -601,3 +607,4 @@ if df_master is not None and df_issues is not None and df_po is not None:
                 st.caption("Early version. Please use the feedback button above to report wrong results or suggest changes.")
             except Exception as e:
                 st.error(f"Error running optimization: {e}. Check your column mappings in the expander above.")
+                
