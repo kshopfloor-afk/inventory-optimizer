@@ -523,7 +523,7 @@ if df_master is not None and df_issues is not None and df_po is not None:
                 
                 st.dataframe(
                     display_df.style.map(highlight_status, subset=['Action_Status']),
-                    use_container_width=True
+                    width="stretch"
                 )
                 
                 # --- 3. HIGH-RESOLUTION DUAL CHARTS ---
@@ -562,7 +562,7 @@ if df_master is not None and df_issues is not None and df_po is not None:
                             yaxis=dict(range=[0, 250], color='#F8FAFC', title="Stock / ROP (% — Capped at 250% for clarity)", title_font=dict(color='#F8FAFC'), tickfont=dict(color='#F8FAFC')),
                             height=420
                         )
-                        st.plotly_chart(fig_ratio, use_container_width=True)
+                        st.plotly_chart(fig_ratio, width="stretch")
                     
                     with c_tab2:
                         fig_units = go.Figure()
@@ -580,7 +580,7 @@ if df_master is not None and df_issues is not None and df_po is not None:
                             yaxis=dict(color='#F8FAFC', title="Units", title_font=dict(color='#F8FAFC'), tickfont=dict(color='#F8FAFC')),
                             height=420
                         )
-                        st.plotly_chart(fig_units, use_container_width=True)
+                        st.plotly_chart(fig_units, width="stretch")
 
                 # --- 4. EXCEL EXPORT & LEAD-GEN CTA ---
                 buf = io.BytesIO()
@@ -607,4 +607,3 @@ if df_master is not None and df_issues is not None and df_po is not None:
                 st.caption("Early version. Please use the feedback button above to report wrong results or suggest changes.")
             except Exception as e:
                 st.error(f"Error running optimization: {e}. Check your column mappings in the expander above.")
-                
