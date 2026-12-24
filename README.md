@@ -1,47 +1,58 @@
-# 🏭 Plant Raw Material & SKU Inventory Optimization Engine
+# Plant Raw Material & SKU Stock Check
 
-[![Streamlit App](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://inventory-optimizer-rm.streamlit.app)
-[![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/downloads/)
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://opsbench-stock.streamlit.app)
 
-A session-only, browser-based **Inventory Optimization & Working Capital Diagnostic Engine** built for small-to-mid-sized manufacturers, traders, and D2C/e-commerce operations.
+A simple stock check for small factories, traders and online sellers. Upload your stock, usage and purchase-order lists and it tells you, item by item:
 
+- what is about to run out,
+- what to order and how much,
+- how much cash is sitting in stock you don't need right now.
 
+**Live app:** https://opsbench-stock.streamlit.app
 
----
+## Who it is for
 
-## 🎯 Why This Exists
-Small factories and traders frequently face two simultaneous cash-flow leaks:
-1. **Locked Working Capital:** Over-ordering slow-moving C-class SKUs ties up cash in dead inventory.
-2. **Preventable Stockouts:** Static Excel reorder formulas ignore supplier lead-time variability, causing sudden outages on critical A-class materials.
+Small plants and traders who run stock on Excel or a basic accounting package, where one or two people handle the data and everyone else works on the floor. No ERP is needed.
 
-This engine replaces guesswork with **Dual-Stochastic Safety Stock modeling**, **ABC-tiered Cycle Service Levels**, and **EOQ constrained by Supplier MOQ and Pack Sizes**—without requiring expensive ERP licenses.
+## What you get
 
----
+- **Order now / running out / enough stock / excess** for every item, colour-coded.
+- **Suggested order quantity**, rounded to the supplier's minimum order and pack size.
+- **Cash tied up in excess stock**, and the spend needed today for urgent orders.
+- **An Excel report** you can print or share with purchase and stores.
+- **Sample data** so you can try it in one click before using your own files.
 
-## ✨ Key Features
-* **🔒 Session-only processing:** Files are processed in server memory during your session and are not saved by the app. Anonymise sensitive data first.
-* **⚡ One-Click Sample Plant Mode:** Test the full optimization pipeline in seconds without preparing CSVs.
-* **💼 Working Capital Executive Summary:** Quantifies exact capital locked in excess buffer stock alongside immediate PO spend required today.
-* **🛠️ Smart ERP Column Auto-Mapper:** Automatically detects standard headers across **TallyPrime, Zoho Books, Busy, and SAP** exports while ignoring extraneous tax/GST columns.
-* **📊 Dual-View Visual Analytics:** Normalized Stock Health Index (% of Reorder Point covered) and absolute physical unit comparisons.
-* **📥 Formatted Excel Audit Export:** One-click downloadable `.xlsx` report with color-coded action triage statuses (`CRITICAL STOCKOUT THREAT`, `RELEASE PURCHASE ORDER`, `EXPEDITE IN-TRANSIT GRN`, `HEALTHY INVENTORY`).
+## What you upload
 
----
+Three simple files (CSV or Excel). Templates are included in this repository:
 
-## 📐 Core Inventory Math
-* **Dual-Stochastic Safety Stock:**
-  $$SS = Z \times \sqrt{(\mu_L \times \sigma_D^2) + (\mu_D^2 \times \sigma_L^2)}$$
-* **Dynamic Reorder Point (ROP):**
-  $$ROP = (\mu_D \times \mu_L) + SS$$
-* **Constrained Economic Order Quantity (EOQ):**
-  $$Q = \left\lceil \frac{\max\left(\text{MOQ},\ \sqrt{2DS/H}\right)}{\text{Pack Size}} \right\rceil \times \text{Pack Size}$$
+1. **Item list:** code, description, category, stock in hand, unit cost, minimum order, pack size, lead days.
+2. **Usage list:** item code, date, quantity issued.
+3. **Purchase orders:** item code, PO date, delivery date, quantity still pending.
 
----
+Column names do not have to match exactly. The app suggests a match for each column and you can correct it. Tax columns such as GST are ignored.
 
-## 🚀 Run Locally
+## How it decides
 
-```bash
-git clone <your-repo-url>
-cd inventory-optimization-engine
+For each item the app looks at how much you normally use and how reliably your suppliers deliver, keeps a buffer in proportion to that, and flags the item when stock plus pending orders falls below the level that needs action. Items you rely on most can be given a higher service level.
+
+## Good to know
+
+- It works best with at least a few months of usage history per item.
+- It assumes demand is reasonably steady. Items with very uneven or one-off demand need a human judgement.
+- Results are a decision aid, not a guarantee. Check them against what you know about your business.
+
+## Privacy
+
+Files are processed in the app server's memory during your session and the app does not save them. Because the app runs on a hosted server, remove or rename item codes and vendor names you don't want to share before uploading, or try the sample data first.
+
+## Run it yourself
+
+```
 pip install -r requirements.txt
 streamlit run app.py
+```
+
+## Feedback
+
+Found a wrong result or want a feature? Use the feedback button inside the app.
