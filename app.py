@@ -12,63 +12,229 @@ import plotly.graph_objects as go
 # --- PAGE CONFIG ---
 st.set_page_config(page_title="OpsBench Stock Check", layout="wide", page_icon="🏭")
 
-# --- HIGH-POLISH SAAS STYLING ---
+# --- DESIGN TOKENS & POLISHED DARK THEME ---
 st.markdown("""
 <style>
     @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap');
     :root {
-        --bg:#0E1116; --surface:#161B22; --surface-2:#1F2630; --border:#2B3340;
-        --text:#E6EAF0; --muted:#9AA6B5; --primary:#38BDF8; --primary-hover:#7DD3FC; --on-primary:#04121C;
-        --danger:#F87171; --warn:#FBBF24; --ok:#34D399;
-        --r-sm:6px; --r-md:10px; --s-1:4px; --s-2:8px; --s-3:16px; --s-4:24px; --s-5:40px;
+        --bg: #0E1116;
+        --surface: #161B22;
+        --surface-2: #1F2630;
+        --border: #2B3340;
+        --text: #E6EAF0;
+        --muted: #9AA6B5;
+        --primary: #38BDF8;
+        --primary-hover: #7DD3FC;
+        --on-primary: #04121C;
+        --danger: #F87171;
+        --warn: #FBBF24;
+        --ok: #34D399;
+        --r-sm: 6px;
+        --r-md: 10px;
+        --s-1: 4px;
+        --s-2: 8px;
+        --s-3: 16px;
+        --s-4: 24px;
     }
-    html, body, [class*="css"] { font-family:'IBM Plex Sans', sans-serif; }
-    .stApp { background-color:var(--bg); color:var(--text); }
-    #MainMenu, footer { visibility:hidden; }
-    .block-container { max-width:1200px; padding-top:var(--s-4); }
+
+    html, body, [class*="css"] { font-family: 'IBM Plex Sans', sans-serif; }
+    .stApp { background-color: var(--bg); color: var(--text); }
+    #MainMenu, footer { visibility: hidden; }
+    .block-container { max-width: 1200px; padding-top: var(--s-4); }
+
+    /* Sidebar polish (pairs with .streamlit/config.toml) */
+    section[data-testid="stSidebar"] {
+        background-color: var(--surface) !important;
+        border-right: 1px solid var(--border);
+    }
 
     /* Hero */
-    .hero { padding:var(--s-4) 0 var(--s-3); border-bottom:1px solid var(--border); margin-bottom:var(--s-4); }
-    .brand { font-family:'IBM Plex Mono', monospace; font-weight:600; font-size:13px; letter-spacing:0.18em; color:var(--primary); margin-bottom:var(--s-2); }
-    .hero h1 { font-size:clamp(28px,4.4vw,44px); line-height:1.1; font-weight:700; letter-spacing:-0.02em; margin:0 0 var(--s-3); padding:0; color:var(--text); max-width:780px; }
-    .hero p { font-size:18px; color:var(--muted); margin:0 0 var(--s-3); max-width:640px; }
-    .steps { display:flex; gap:var(--s-2); flex-wrap:wrap; }
-    .steps span { background:var(--surface); border:1px solid var(--border); border-radius:var(--r-sm); padding:6px 12px; font-size:14px; font-weight:500; color:var(--text); }
-    .steps b { font-family:'IBM Plex Mono', monospace; color:var(--primary); margin-right:6px; }
+    .hero {
+        padding: var(--s-4) 0 var(--s-3);
+        border-bottom: 1px solid var(--border);
+        margin-bottom: var(--s-3);
+    }
+    .brand {
+        font-family: 'IBM Plex Mono', monospace;
+        font-weight: 600;
+        font-size: 13px;
+        letter-spacing: 0.18em;
+        color: var(--primary);
+        margin-bottom: var(--s-2);
+    }
+    .hero h1 {
+        font-size: clamp(28px, 4.2vw, 42px);
+        line-height: 1.12;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        margin: 0 0 var(--s-2);
+        padding: 0;
+        color: var(--text);
+        max-width: 780px;
+    }
+    .hero p {
+        font-size: 17px;
+        color: var(--muted);
+        margin: 0 0 var(--s-3);
+        max-width: 640px;
+    }
+    .steps { display: flex; gap: var(--s-2); flex-wrap: wrap; }
+    .steps span {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--r-sm);
+        padding: 6px 12px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--text);
+    }
+    .steps b {
+        font-family: 'IBM Plex Mono', monospace;
+        color: var(--primary);
+        margin-right: 6px;
+    }
+
+    /* Privacy & Trust Strip */
+    .trust-strip {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 12px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-left: 3px solid var(--ok);
+        border-radius: var(--r-md);
+        padding: 14px 18px;
+        margin-bottom: var(--s-3);
+    }
+    .trust-item { font-size: 13px; color: var(--muted); line-height: 1.4; }
+    .trust-item strong { color: var(--text); display: block; font-size: 13.5px; margin-bottom: 2px; }
 
     /* KPI cards */
-    .kpi-container { display:flex; gap:var(--s-3); margin-bottom:var(--s-4); flex-wrap:wrap; }
-    .kpi-card { flex:1; min-width:240px; background:var(--surface); border:1px solid var(--border); border-top:4px solid var(--border); border-radius:var(--r-md); padding:20px 24px; }
-    .kpi-card:nth-child(1) { border-top-color:var(--danger); }
-    .kpi-card:nth-child(2) { border-top-color:var(--warn); }
-    .kpi-card:nth-child(3) { border-top-color:var(--ok); }
-    .kpi-title { color:var(--muted); font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:var(--s-2); }
-    .kpi-value { font-family:'IBM Plex Mono', monospace; color:#fff; font-size:34px; font-weight:600; line-height:1.15; }
-    .kpi-badge { display:inline-block; margin-top:10px; margin-right:6px; font-size:12px; font-weight:600; padding:3px 10px; border-radius:20px; }
-    .badge-red { background:rgba(248,113,113,.16); color:var(--danger); border:1px solid rgba(248,113,113,.4); }
-    .badge-amber { background:rgba(251,191,36,.16); color:var(--warn); border:1px solid rgba(251,191,36,.4); }
-    .badge-green { background:rgba(52,211,153,.16); color:var(--ok); border:1px solid rgba(52,211,153,.4); }
+    .kpi-container { display: flex; gap: var(--s-3); margin-bottom: var(--s-3); flex-wrap: wrap; }
+    .kpi-card {
+        flex: 1;
+        min-width: 240px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-top: 4px solid var(--border);
+        border-radius: var(--r-md);
+        padding: 20px 24px;
+    }
+    .kpi-card:nth-child(1) { border-top-color: var(--danger); }
+    .kpi-card:nth-child(2) { border-top-color: var(--warn); }
+    .kpi-card:nth-child(3) { border-top-color: var(--ok); }
+    .kpi-title {
+        color: var(--muted);
+        font-size: 12.5px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        margin-bottom: var(--s-2);
+    }
+    .kpi-value {
+        font-family: 'IBM Plex Mono', monospace;
+        color: #fff;
+        font-size: 32px;
+        font-weight: 600;
+        line-height: 1.15;
+    }
+    .kpi-badge {
+        display: inline-block;
+        margin-top: 10px;
+        margin-right: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 3px 10px;
+        border-radius: 20px;
+    }
+    .badge-red { background: rgba(248,113,113,.16); color: var(--danger); border: 1px solid rgba(248,113,113,.4); }
+    .badge-amber { background: rgba(251,191,36,.16); color: var(--warn); border: 1px solid rgba(251,191,36,.4); }
+    .badge-green { background: rgba(52,211,153,.16); color: var(--ok); border: 1px solid rgba(52,211,153,.4); }
 
-    h2, h3 { letter-spacing:-0.01em; }
-    .stDataFrame { border:1px solid var(--border); border-radius:var(--r-md); overflow:hidden; }
+    h2, h3 { letter-spacing: -0.01em; }
+    .stDataFrame { border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
 
     /* Buttons */
     div.stButton > button, div.stDownloadButton > button, a.stLinkButton {
-        background-color:var(--primary) !important; color:var(--on-primary) !important; border:none !important;
-        font-weight:600 !important; padding:10px 22px !important; border-radius:var(--r-sm) !important;
+        background-color: var(--primary) !important;
+        color: var(--on-primary) !important;
+        border: none !important;
+        font-weight: 600 !important;
+        padding: 10px 22px !important;
+        border-radius: var(--r-sm) !important;
     }
-    div.stButton > button:hover, div.stDownloadButton > button:hover, a.stLinkButton:hover { background-color:var(--primary-hover) !important; }
-    div.stButton > button:focus-visible, div.stDownloadButton > button:focus-visible { outline:3px solid #fff !important; outline-offset:2px; }
+    div.stButton > button:hover, div.stDownloadButton > button:hover, a.stLinkButton:hover {
+        background-color: var(--primary-hover) !important;
+    }
+    div.stButton > button:focus-visible, div.stDownloadButton > button:focus-visible {
+        outline: 3px solid #fff !important;
+        outline-offset: 2px;
+    }
 
-    /* Uploads, expanders, tabs */
-    [data-testid="stFileUploader"] { background-color:var(--surface) !important; border:1px dashed #475569 !important; border-radius:var(--r-md); padding:10px; }
-    [data-testid="stFileUploader"] label { color:var(--text) !important; font-weight:600; }
-    [data-testid="stFileUploader"] section button { background-color:var(--primary) !important; color:var(--on-primary) !important; border:none !important; font-weight:600 !important; }
-    [data-testid="stFileUploader"] section button:hover { background-color:var(--primary-hover) !important; }
-    [data-testid="stExpander"] details summary { background-color:var(--surface) !important; color:var(--text) !important; border-radius:var(--r-sm); }
-    [data-testid="stExpander"] details summary:hover { background-color:var(--surface-2) !important; }
-    button[data-baseweb="tab"] { color:var(--muted) !important; font-weight:500; }
-    button[data-baseweb="tab"][aria-selected="true"] { color:var(--primary) !important; }
+    /* Tabs — High Contrast Fix */
+    [data-baseweb="tab-list"] {
+        gap: 8px;
+        border-bottom: 1px solid var(--border) !important;
+        margin-bottom: 12px;
+    }
+    button[data-baseweb="tab"] {
+        background-color: transparent !important;
+        color: var(--muted) !important;
+        font-weight: 500 !important;
+        font-size: 14.5px !important;
+        padding: 10px 16px !important;
+        border-bottom: 2px solid transparent !important;
+        transition: all 0.15s ease;
+    }
+    button[data-baseweb="tab"]:hover {
+        color: var(--text) !important;
+        background-color: var(--surface) !important;
+        border-radius: var(--r-sm) var(--r-sm) 0 0;
+    }
+    button[data-baseweb="tab"][aria-selected="true"] {
+        color: var(--primary) !important;
+        font-weight: 600 !important;
+        border-bottom: 2px solid var(--primary) !important;
+    }
+    [data-baseweb="tab-highlight"] {
+        background-color: var(--primary) !important;
+    }
+    [data-baseweb="tab-border"] {
+        background-color: var(--border) !important;
+    }
+
+    /* File Uploader Dropzones */
+    [data-testid="stFileUploader"] {
+        background-color: var(--surface) !important;
+        border: 1px dashed #475569 !important;
+        border-radius: var(--r-md);
+        padding: 12px;
+    }
+    [data-testid="stFileUploader"] section {
+        background-color: var(--surface-2) !important;
+        border-radius: var(--r-sm);
+    }
+    [data-testid="stFileUploader"] label { color: var(--text) !important; font-weight: 600; }
+    [data-testid="stFileUploader"] small { color: var(--muted) !important; }
+    [data-testid="stFileUploader"] section button {
+        background-color: var(--primary) !important;
+        color: var(--on-primary) !important;
+        border: none !important;
+        font-weight: 600 !important;
+    }
+    [data-testid="stFileUploader"] section button:hover {
+        background-color: var(--primary-hover) !important;
+    }
+
+    /* Expanders */
+    [data-testid="stExpander"] details summary {
+        background-color: var(--surface) !important;
+        color: var(--text) !important;
+        border-radius: var(--r-sm);
+    }
+    [data-testid="stExpander"] details summary:hover {
+        background-color: var(--surface-2) !important;
+    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -95,8 +261,6 @@ def _clean(c):
     return str(c).strip().lower().replace(" ", "_").replace("-", "_")
 
 def auto_detect_mapping(df, expected_cols):
-    """Exact header matches first, then partial matches. Never maps a column twice,
-    skips tax columns, and leaves a field unmapped rather than guessing."""
     mapping, used = {}, set()
     cols = [c for c in df.columns if not any(w in _clean(c) for w in TAX_WORDS)]
     for expected in expected_cols:
@@ -137,16 +301,15 @@ def render_compact_column_mapping(df, expected_cols, file_name, key_prefix):
     return df.rename(columns={v: k for k, v in user_mapping.items()})
 
 def load_sample_datasets():
-    """Loads repo template CSVs if present, otherwise builds clean in-memory sample data."""
-    if (os.path.exists("template_item_master_stock.csv") and 
-        os.path.exists("template_store_issues_mtn.csv") and 
+    if (os.path.exists("template_item_master_stock.csv") and
+        os.path.exists("template_store_issues_mtn.csv") and
         os.path.exists("template_po_grn_register.csv")):
         return (
             pd.read_csv("template_item_master_stock.csv"),
             pd.read_csv("template_store_issues_mtn.csv"),
             pd.read_csv("template_po_grn_register.csv")
         )
-    
+
     m = pd.DataFrame([
         {"Item_Code": "SMC-001", "Description": "Critical Stockout Item", "Category": "Raw Material", "Stores_Physical_Stock": 5, "Unit_Cost": 1200.5, "Supplier_MOQ": 5, "Pack_Size": 1, "Default_Lead_Days": 21},
         {"Item_Code": "SMC-002", "Description": "PO Release Needed Item", "Category": "Raw Material", "Stores_Physical_Stock": 20, "Unit_Cost": 950.0, "Supplier_MOQ": 50, "Pack_Size": 5, "Default_Lead_Days": 14},
@@ -171,9 +334,17 @@ def load_sample_datasets():
     ])
     return m, i, p
 
+def build_blank_template_bytes():
+    m, i, p = load_sample_datasets()
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine='xlsxwriter') as writer:
+        m.to_excel(writer, sheet_name='1_Item_Master', index=False)
+        i.to_excel(writer, sheet_name='2_Usage_List', index=False)
+        p.to_excel(writer, sheet_name='3_PO_GRN_Optional', index=False)
+    return buf.getvalue()
+
 # --- CORE CALCULATION ENGINE ---
 def _parse_dates(series):
-    """ISO dates (2026-01-05) are read year-first; everything else (25/04/2026) day-first."""
     s = series.astype(str).str.strip()
     iso = s.str.match(r'^\d{4}-\d{1,2}-\d{1,2}')
     out = pd.Series(pd.NaT, index=series.index, dtype='datetime64[ns]')
@@ -182,12 +353,21 @@ def _parse_dates(series):
     return out
 
 def calculate_inventory_metrics(df_master, df_issues, df_po, csl_param, h_cost_pct, po_cost):
+    df_master = df_master.copy()
+    df_master['Stores_Physical_Stock'] = pd.to_numeric(df_master['Stores_Physical_Stock'], errors='coerce').fillna(0)
+    df_master['Unit_Cost'] = pd.to_numeric(df_master['Unit_Cost'], errors='coerce').fillna(0)
+    df_master['Supplier_MOQ'] = pd.to_numeric(df_master['Supplier_MOQ'], errors='coerce').fillna(1).clip(lower=1)
+    df_master['Pack_Size'] = pd.to_numeric(df_master['Pack_Size'], errors='coerce').fillna(1).replace(0, 1)
+    df_master['Default_Lead_Days'] = pd.to_numeric(df_master['Default_Lead_Days'], errors='coerce').fillna(7).clip(lower=0)
+
+    df_issues = df_issues.copy()
     df_issues['Date'] = _parse_dates(df_issues['Date'])
+    df_issues['Qty_Issued'] = pd.to_numeric(df_issues['Qty_Issued'], errors='coerce').fillna(0)
     df_issues = df_issues.dropna(subset=['Date'])
     daily_demand = df_issues.groupby(['Item_Code', 'Date'])['Qty_Issued'].sum().reset_index()
     min_date, max_date = daily_demand['Date'].min(), daily_demand['Date'].max()
     all_dates = pd.date_range(min_date, max_date)
-    
+
     demand_stats = []
     for item in df_master['Item_Code'].unique():
         item_demand = daily_demand[daily_demand['Item_Code'] == item].set_index('Date')['Qty_Issued']
@@ -195,16 +375,22 @@ def calculate_inventory_metrics(df_master, df_issues, df_po, csl_param, h_cost_p
         demand_stats.append({'Item_Code': item, 'mu_D': item_demand.mean(), 'sigma_D': item_demand.std()})
     df_demand_stats = pd.DataFrame(demand_stats)
 
-    df_po['PO_Date'] = _parse_dates(df_po['PO_Date'])
-    df_po['GRN_Date'] = _parse_dates(df_po['GRN_Date'])
-    df_comp = df_po[df_po['GRN_Date'].notna() & df_po['PO_Date'].notna()].copy()
-    df_comp['LT'] = (df_comp['GRN_Date'] - df_comp['PO_Date']).dt.days
-    
+    has_po = df_po is not None and not df_po.empty
+    if has_po:
+        df_po = df_po.copy()
+        df_po['PO_Date'] = _parse_dates(df_po['PO_Date'])
+        df_po['GRN_Date'] = _parse_dates(df_po['GRN_Date'])
+        df_po['Open_Pending_Qty'] = pd.to_numeric(df_po['Open_Pending_Qty'], errors='coerce').fillna(0)
+        df_comp = df_po[df_po['GRN_Date'].notna() & df_po['PO_Date'].notna()].copy()
+        df_comp['LT'] = (df_comp['GRN_Date'] - df_comp['PO_Date']).dt.days.clip(lower=0)
+    else:
+        df_comp = pd.DataFrame(columns=['Item_Code', 'LT'])
+
     lt_stats = []
     for item in df_master['Item_Code'].unique():
         item_lt = df_comp[df_comp['Item_Code'] == item]['LT']
         if not item_lt.empty:
-            lt_stats.append({'Item_Code': item, 'mu_L': item_lt.mean(), 'sigma_L': item_lt.std() if len(item_lt) > 1 else 0})
+            lt_stats.append({'Item_Code': item, 'mu_L': item_lt.mean(), 'sigma_L': item_lt.std() if len(item_lt) > 1 else 0.0})
         else:
             def_lt = df_master[df_master['Item_Code'] == item]['Default_Lead_Days'].values[0]
             lt_stats.append({'Item_Code': item, 'mu_L': float(def_lt), 'sigma_L': 0.0})
@@ -212,7 +398,7 @@ def calculate_inventory_metrics(df_master, df_issues, df_po, csl_param, h_cost_p
 
     final_df = df_master.merge(df_demand_stats, on='Item_Code', how='left').merge(df_lt_stats, on='Item_Code', how='left')
     final_df[['mu_D', 'sigma_D']] = final_df[['mu_D', 'sigma_D']].fillna(0)
-    
+
     final_df['Annual_Demand'] = final_df['mu_D'] * 365
     final_df['ACV'] = final_df['Annual_Demand'] * final_df['Unit_Cost']
     final_df = final_df.sort_values('ACV', ascending=False).reset_index(drop=True)
@@ -231,26 +417,29 @@ def calculate_inventory_metrics(df_master, df_issues, df_po, csl_param, h_cost_p
     # Dual-stochastic safety stock
     final_df['Safety_Stock'] = np.ceil(
         final_df['Z_Score'] * np.sqrt(
-            final_df['mu_L'] * (final_df['sigma_D']**2) + (final_df['mu_D']**2) * (final_df['sigma_L']**2)
+            final_df['mu_L'] * (final_df['sigma_D'] ** 2) + (final_df['mu_D'] ** 2) * (final_df['sigma_L'] ** 2)
         )
     ).fillna(0).astype(int)
-    
+
     final_df['ROP'] = np.ceil(final_df['mu_D'] * final_df['mu_L'] + final_df['Safety_Stock']).astype(int)
-    
+
     final_df['Raw_EOQ'] = np.where(
         (h_cost_pct * final_df['Unit_Cost']) > 0,
         np.sqrt((2 * po_cost * final_df['Annual_Demand']) / (h_cost_pct * final_df['Unit_Cost'])),
         final_df['Supplier_MOQ']
     )
     final_df['Optimal_Order_Qty'] = final_df.apply(
-        lambda r: int(math.ceil(max(r['Supplier_MOQ'], r['Raw_EOQ']) / (r['Pack_Size'] or 1)) * (r['Pack_Size'] or 1)), 
+        lambda r: int(math.ceil(max(r['Supplier_MOQ'], r['Raw_EOQ']) / r['Pack_Size']) * r['Pack_Size']),
         axis=1
     )
-    
-    open_po = df_po.groupby('Item_Code')['Open_Pending_Qty'].sum().reset_index()
-    final_df = final_df.merge(open_po, on='Item_Code', how='left')
-    final_df['Open_Pending_Qty'] = final_df['Open_Pending_Qty'].fillna(0).astype(int)
-    
+
+    if has_po:
+        open_po = df_po.groupby('Item_Code')['Open_Pending_Qty'].sum().reset_index()
+        final_df = final_df.merge(open_po, on='Item_Code', how='left')
+        final_df['Open_Pending_Qty'] = final_df['Open_Pending_Qty'].fillna(0).astype(int)
+    else:
+        final_df['Open_Pending_Qty'] = 0
+
     def get_status(row):
         phys, ss, rop = row['Stores_Physical_Stock'], row['Safety_Stock'], row['ROP']
         net = phys + row['Open_Pending_Qty']
@@ -260,8 +449,7 @@ def calculate_inventory_metrics(df_master, df_issues, df_po, csl_param, h_cost_p
         return "HEALTHY INVENTORY"
 
     final_df['Action_Status'] = final_df.apply(get_status, axis=1)
-    
-    # Working Capital Metrics
+
     final_df['Excess_Qty'] = (final_df['Stores_Physical_Stock'] - (final_df['Safety_Stock'] + final_df['Optimal_Order_Qty'])).clip(lower=0).astype(int)
     final_df['Excess_Capital_Locked'] = final_df['Excess_Qty'] * final_df['Unit_Cost']
     final_df['Order_Spend_Required'] = np.where(
@@ -269,52 +457,79 @@ def calculate_inventory_metrics(df_master, df_issues, df_po, csl_param, h_cost_p
         final_df['Optimal_Order_Qty'] * final_df['Unit_Cost'],
         0.0
     )
-    
     final_df['Stock_Health_Ratio'] = np.where(
         final_df['ROP'] > 0,
         np.round((final_df['Stores_Physical_Stock'] / final_df['ROP']) * 100, 1),
         100.0
     )
-
     return final_df
 
-# --- HEADER & DATA SECURITY ---
+# --- HEADER & TRUST STRIP ---
 st.markdown("""
 <div class="hero">
   <div class="brand">OPSBENCH / STOCK CHECK</div>
   <h1>Know what to order, and where your cash is stuck.</h1>
-  <p>Upload your stock, usage and purchase lists. Get a clear order-now list in about a minute.</p>
-  <div class="steps"><span><b>1</b>Upload 3 lists</span><span><b>2</b>Review the action list</span><span><b>3</b>Download the report</span></div>
+  <p>Upload your stock and usage lists (PO list is optional). Get a clear order-now list in about a minute.</p>
+  <div class="steps">
+    <span><b>1</b>Upload your lists</span>
+    <span><b>2</b>Review the action list</span>
+    <span><b>3</b>Download Excel report</span>
+  </div>
+</div>
+
+<div class="trust-strip">
+  <div class="trust-item">
+    <strong>🔒 In-memory only (not saved)</strong>
+    Files stay inside this session's temporary memory and clear when you close the tab.
+  </div>
+  <div class="trust-item">
+    <strong>👤 No login, no vendor names needed</strong>
+    We never ask for supplier or customer names — item codes alone work fine.
+  </div>
+  <div class="trust-item">
+    <strong>🧪 Try safely first</strong>
+    Test with built-in sample data or anonymise item codes before uploading real sheets.
+  </div>
 </div>
 """, unsafe_allow_html=True)
 
-st.info(
-    "🔒 **Privacy note:** Files are processed in the app server's memory during your session and this app does not save them. "
-    "The app runs on a hosted server, so for sensitive data anonymise item codes and vendor names before uploading, or try the sample data first."
-)
-
 # --- SIDEBAR ---
-st.sidebar.header("⚙️ Optimization Parameters")
-enable_abc_csl = st.sidebar.toggle("Enable ABC Tiered Service Levels", value=False)
+st.sidebar.header("⚙️ Stock Settings")
+enable_abc_csl = st.sidebar.toggle("Set different protection for Class A / B / C", value=False)
 
 if enable_abc_csl:
-    csl_a_val = st.sidebar.slider("Class A Target CSL %", 85.0, 99.9, 98.0, 0.5)
-    csl_b_val = st.sidebar.slider("Class B Target CSL %", 80.0, 99.0, 95.0, 0.5)
-    csl_c_val = st.sidebar.slider("Class C Target CSL %", 70.0, 98.0, 90.0, 0.5)
+    csl_a_val = st.sidebar.slider("Class A (High Value) Protection %", 85.0, 99.9, 98.0, 0.5)
+    csl_b_val = st.sidebar.slider("Class B (Medium) Protection %", 80.0, 99.0, 95.0, 0.5)
+    csl_c_val = st.sidebar.slider("Class C (Low Value) Protection %", 70.0, 98.0, 90.0, 0.5)
     csl_param = {'A': csl_a_val / 100.0, 'B': csl_b_val / 100.0, 'C': csl_c_val / 100.0}
 else:
-    csl_value = st.sidebar.slider("Cycle Service Level (CSL) %", 85.0, 99.9, 95.0, 0.1)
+    csl_value = st.sidebar.slider(
+        "Stockout Protection Level %", 85.0, 99.9, 95.0, 0.1,
+        help="95% means you carry enough buffer to avoid stockouts in ~95 out of 100 order cycles."
+    )
     csl_param = {'A': csl_value / 100.0, 'B': csl_value / 100.0, 'C': csl_value / 100.0}
 
-holding_cost_pct = st.sidebar.number_input("Holding Cost % (Annual)", 5.0, 50.0, 20.0) / 100.0
-po_admin_cost = st.sidebar.number_input("Fixed PO Admin Cost (₹ / $)", 1.0, 5000.0, 50.0)
+holding_cost_pct = st.sidebar.number_input(
+    "Holding Cost % (Annual)", 5.0, 50.0, 20.0,
+    help="Estimated yearly cost to keep stock in your godown (interest + storage + spoilage). Typical: 15–25%."
+) / 100.0
+po_admin_cost = st.sidebar.number_input(
+    "Fixed PO Admin Cost (₹ / $)", 1.0, 5000.0, 50.0,
+    help="Approximate admin cost to place and receive one purchase order."
+)
 
 # --- ONBOARDING & INSTANT DEMO ---
-with st.expander("📖 Step-by-Step Data Onboarding Guide", expanded=False):
+with st.expander("📖 Data Guide & Blank Excel Template", expanded=False):
     g1, g2, g3 = st.columns(3)
-    g1.markdown("**1. Item Master:** SKU, Description, Physical Stock, Cost, MOQ, Pack Size, Lead Days.")
-    g2.markdown("**2. MTN Issues:** Item Code, Date of Issue, Qty Issued.")
-    g3.markdown("**3. PO/GRN Register:** Item Code, PO Date, GRN Date, Pending Qty.")
+    g1.markdown("**1. Item Master (Required)**\nSKU/Code, Description, Physical Stock, Unit Cost, MOQ, Pack Size, Lead Days.")
+    g2.markdown("**2. Usage List (Required)**\nItem Code, Date of Issue/Sale, Qty Issued.")
+    g3.markdown("**3. PO / GRN List (Optional)**\nItem Code, PO Date, GRN Date, Pending Qty. Leave blank to use Lead Days.")
+    st.download_button(
+        "📄 Download Ready-to-Use 3-Sheet Excel Template",
+        data=build_blank_template_bytes(),
+        file_name="OpsBench_Stock_Check_Template.xlsx",
+        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
 
 if "use_demo_data" not in st.session_state:
     st.session_state["use_demo_data"] = False
@@ -325,7 +540,7 @@ with demo_col1:
         st.session_state["use_demo_data"] = True
 with demo_col2:
     if st.session_state["use_demo_data"]:
-        st.success("✅ Sample plant dataset loaded! Click **Run Optimization Engine** below or upload your own files to override.")
+        st.success("Sample dataset loaded! Click **Run Stock Check** below or upload your own files.")
 
 # --- FILE UPLOADS ---
 tab1, tab2 = st.tabs(["📂 Multi-File Upload", "📘 Single Workbook Upload"])
@@ -333,68 +548,72 @@ df_master, df_issues, df_po = None, None, None
 
 with tab1:
     c1, c2, c3 = st.columns(3)
-    f_m = c1.file_uploader("Upload Item Master", type=['csv', 'xlsx'])
-    f_i = c2.file_uploader("Upload MTN Issues", type=['csv', 'xlsx'])
-    f_p = c3.file_uploader("Upload PO/GRN Register", type=['csv', 'xlsx'])
-    if f_m and f_i and f_p:
+    f_m = c1.file_uploader("1. Item Master (Required)", type=['csv', 'xlsx'])
+    f_i = c2.file_uploader("2. Usage / Issues List (Required)", type=['csv', 'xlsx'])
+    f_p = c3.file_uploader("3. PO / GRN List (Optional)", type=['csv', 'xlsx'])
+    if f_m and f_i:
         st.session_state["use_demo_data"] = False
         df_master = pd.read_csv(f_m) if f_m.name.endswith('.csv') else pd.read_excel(f_m)
         df_issues = pd.read_csv(f_i) if f_i.name.endswith('.csv') else pd.read_excel(f_i)
-        df_po = pd.read_csv(f_p) if f_p.name.endswith('.csv') else pd.read_excel(f_p)
+        if f_p:
+            df_po = pd.read_csv(f_p) if f_p.name.endswith('.csv') else pd.read_excel(f_p)
 
 with tab2:
-    f_all = st.file_uploader("Upload 3-Sheet Workbook", type=['xlsx'])
+    f_all = st.file_uploader("Upload 2 or 3-Sheet Excel Workbook", type=['xlsx'])
     if f_all:
         st.session_state["use_demo_data"] = False
         xls = pd.ExcelFile(f_all)
-        if len(xls.sheet_names) >= 3:
+        if len(xls.sheet_names) >= 2:
             df_master = pd.read_excel(xls, sheet_name=0)
             df_issues = pd.read_excel(xls, sheet_name=1)
+        if len(xls.sheet_names) >= 3:
             df_po = pd.read_excel(xls, sheet_name=2)
 
 if st.session_state["use_demo_data"] and df_master is None:
     df_master, df_issues, df_po = load_sample_datasets()
 
 # --- EXECUTION ---
-if df_master is not None and df_issues is not None and df_po is not None:
+if df_master is not None and df_issues is not None:
     with st.expander("🛠️ Column Mapping Assistant (Optional — Auto-detected columns)", expanded=False):
-        st.caption("Extra accounting, GST, or ERP columns in your file are automatically ignored. Adjust dropdowns below only if a column was misdetected.")
+        st.caption("Extra accounting, GST, or ERP columns in your file are automatically ignored. Adjust dropdowns only if a column was misdetected.")
         m1, m2, m3 = st.columns(3)
-        with m1: 
+        with m1:
             df_master = render_compact_column_mapping(
-                df_master, 
-                ['Item_Code', 'Description', 'Category', 'Stores_Physical_Stock', 'Unit_Cost', 'Supplier_MOQ', 'Pack_Size', 'Default_Lead_Days'], 
+                df_master,
+                ['Item_Code', 'Description', 'Category', 'Stores_Physical_Stock', 'Unit_Cost', 'Supplier_MOQ', 'Pack_Size', 'Default_Lead_Days'],
                 "Item Master", "im"
             )
-        with m2: 
+        with m2:
             df_issues = render_compact_column_mapping(
-                df_issues, 
-                ['Item_Code', 'Date', 'Qty_Issued'], 
-                "MTN Issues", "iss"
+                df_issues,
+                ['Item_Code', 'Date', 'Qty_Issued'],
+                "Usage List", "iss"
             )
-        with m3: 
-            df_po = render_compact_column_mapping(
-                df_po, 
-                ['Item_Code', 'PO_Date', 'GRN_Date', 'Open_Pending_Qty'], 
-                "PO Register", "po"
-            )
+        with m3:
+            if df_po is not None and not df_po.empty:
+                df_po = render_compact_column_mapping(
+                    df_po,
+                    ['Item_Code', 'PO_Date', 'GRN_Date', 'Open_Pending_Qty'],
+                    "PO Register", "po"
+                )
+            else:
+                st.markdown("**PO Register** *(skipped — using Lead Days)*")
 
-    if st.button("🚀 Run Optimization Engine", type="primary"):
-        with st.spinner("Crunching dual-stochastic statistics and working capital models..."):
+    if st.button("🚀 Run Stock Check", type="primary"):
+        with st.spinner("Calculating buffers, reorder points, and cash locked in stock..."):
             try:
                 results = calculate_inventory_metrics(df_master, df_issues, df_po, csl_param, holding_cost_pct, po_admin_cost)
-                
-                # --- 1. CRISP WORKING CAPITAL KPI HERO CARDS ---
+
                 st.markdown("---")
-                st.markdown("### 💼 Working Capital & Risk Executive Summary")
-                
+                st.markdown("### 💼 Working Capital & Risk Summary")
+
                 crit_count = len(results[results['Action_Status'] == 'CRITICAL STOCKOUT THREAT'])
                 order_count = len(results[results['Action_Status'] == 'RELEASE PURCHASE ORDER'])
                 total_action_needed = crit_count + order_count
                 total_po_spend = results['Order_Spend_Required'].sum()
                 total_locked_capital = results['Excess_Capital_Locked'].sum()
-                
-                kpi_html = f"""
+
+                st.markdown(f"""
                 <div class="kpi-container">
                     <div class="kpi-card">
                         <div class="kpi-title">⚠️ Action Required SKUs</div>
@@ -403,22 +622,42 @@ if df_master is not None and df_issues is not None and df_po is not None:
                         <span class="kpi-badge badge-amber">{order_count} Reorder Triggers</span>
                     </div>
                     <div class="kpi-card">
-                        <div class="kpi-title">💳 Immediate Procurement Spend</div>
+                        <div class="kpi-title">💳 Immediate Order Spend</div>
                         <div class="kpi-value">₹{total_po_spend:,.2f}</div>
                         <span class="kpi-badge badge-amber">PO Capital Required Today</span>
                     </div>
                     <div class="kpi-card">
-                        <div class="kpi-title">🔓 Idle Capital Locked in Excess Stock</div>
+                        <div class="kpi-title">🔓 Cash Locked in Excess Stock</div>
                         <div class="kpi-value">₹{total_locked_capital:,.2f}</div>
                         <span class="kpi-badge badge-green">Recoverable Free Cash</span>
                     </div>
                 </div>
-                """
-                st.markdown(kpi_html, unsafe_allow_html=True)
-                
-                # --- 2. CLEAN ACTION TRIAGE TABLE ---
-                st.markdown("### 🎯 Inventory Action Triage Matrix")
-                
+                """, unsafe_allow_html=True)
+
+                # Quick Excel Export right under KPIs
+                buf = io.BytesIO()
+                with pd.ExcelWriter(buf, engine='xlsxwriter') as writer:
+                    results.to_excel(writer, sheet_name='Inventory_Optimization', index=False)
+                    wb, ws = writer.book, writer.sheets['Inventory_Optimization']
+                    h_fmt = wb.add_format({'bold': True, 'bg_color': '#0F172A', 'font_color': '#FFFFFF', 'border': 1})
+                    for col_idx, val in enumerate(results.columns):
+                        ws.write(0, col_idx, val, h_fmt)
+                        ws.set_column(col_idx, col_idx, max(len(str(val)) + 4, 12))
+
+                d1, d2 = st.columns([1, 1])
+                with d1:
+                    st.download_button(
+                        "📥 Download Formatted Audit Report (Excel)",
+                        data=buf.getvalue(),
+                        file_name=f"Inventory_Optimization_Report_{datetime.now().strftime('%Y%m%d')}.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    )
+                with d2:
+                    st.link_button("📝 Share Feedback & Feature Request", "https://docs.google.com/forms/d/e/1FAIpQLSee7lV13AZ4594w2ZmzvB4mfUOMCOLPBbhQss-I37ng_gkksA/viewform?usp=sf_link")
+
+                # Action Triage Table
+                st.markdown("### 🎯 Action List (Item by Item)")
+
                 def highlight_status(val):
                     colors = {
                         'CRITICAL STOCKOUT THREAT': 'background-color: #7F1D1D; color: #FCA5A5; font-weight: bold;',
@@ -429,25 +668,25 @@ if df_master is not None and df_issues is not None and df_po is not None:
                     return colors.get(val, '')
 
                 display_df = results[[
-                    'Item_Code', 'Description', 'ABC_Class', 'Stores_Physical_Stock', 
-                    'Open_Pending_Qty', 'Safety_Stock', 'ROP', 
+                    'Item_Code', 'Description', 'ABC_Class', 'Stores_Physical_Stock',
+                    'Open_Pending_Qty', 'Safety_Stock', 'ROP',
                     'Optimal_Order_Qty', 'Action_Status'
                 ]].copy().rename(columns={
-                    'Safety_Stock': 'Recommended Safety Stock',
+                    'Safety_Stock': 'Buffer Stock',
                     'ROP': 'Reorder Point',
-                    'Optimal_Order_Qty': 'Optimal Order Qty'
+                    'Optimal_Order_Qty': 'Suggested Order Qty'
                 })
-                
+
                 st.dataframe(
                     display_df.style.map(highlight_status, subset=['Action_Status']),
                     width="stretch"
                 )
-                
-                # --- 3. HIGH-RESOLUTION DUAL CHARTS ---
+
+                # Dual Charts
                 st.markdown("---")
-                with st.expander("📊 Visual Analytics: Stock Health vs. ROP Buffer", expanded=True):
-                    c_tab1, c_tab2 = st.tabs(["⚡ Normalized Stock Health (% of ROP)", "📦 Absolute Unit Comparison"])
-                    
+                with st.expander("📊 Visual Analytics: Stock Health vs. Reorder Point", expanded=True):
+                    c_tab1, c_tab2 = st.tabs(["⚡ Stock Health (% of Reorder Point)", "📦 Unit Comparison"])
+
                     with c_tab1:
                         fig_ratio = px.bar(
                             results,
@@ -463,64 +702,38 @@ if df_master is not None and df_issues is not None and df_po is not None:
                             labels={'Stock_Health_Ratio': 'Stock / ROP (%)', 'Item_Code': 'SKU'}
                         )
                         fig_ratio.add_hline(
-                            y=100, 
-                            line_dash="dash", 
-                            line_color="#F8FAFC", 
+                            y=100, line_dash="dash", line_color="#F8FAFC",
                             annotation_text="100% ROP Threshold",
                             annotation_font_color="#F8FAFC"
                         )
                         fig_ratio.update_layout(
-                            paper_bgcolor='#1E293B',
-                            plot_bgcolor='#1E293B',
-                            title=dict(text="Stock Health Index (% of Reorder Point Covered by Physical Stock)", font=dict(color='#F8FAFC', size=16)),
-                            font=dict(color='#F8FAFC'),
-                            legend=dict(font=dict(color='#F8FAFC'), title=dict(font=dict(color='#F8FAFC'))),
-                            xaxis=dict(color='#F8FAFC', title_font=dict(color='#F8FAFC'), tickfont=dict(color='#F8FAFC')),
-                            yaxis=dict(range=[0, 250], color='#F8FAFC', title="Stock / ROP (% — Capped at 250% for clarity)", title_font=dict(color='#F8FAFC'), tickfont=dict(color='#F8FAFC')),
+                            paper_bgcolor='#161B22', plot_bgcolor='#161B22',
+                            title=dict(text="Stock Health Index (% of Reorder Point Covered)", font=dict(color='#E6EAF0', size=16)),
+                            font=dict(color='#E6EAF0'),
+                            legend=dict(font=dict(color='#E6EAF0'), title=dict(font=dict(color='#E6EAF0'))),
+                            xaxis=dict(color='#E6EAF0', title_font=dict(color='#E6EAF0'), tickfont=dict(color='#E6EAF0')),
+                            yaxis=dict(range=[0, 250], color='#E6EAF0', title="Stock / ROP (% — capped at 250%)", title_font=dict(color='#E6EAF0'), tickfont=dict(color='#E6EAF0')),
                             height=420
                         )
                         st.plotly_chart(fig_ratio, width="stretch")
-                    
+
                     with c_tab2:
                         fig_units = go.Figure()
                         fig_units.add_trace(go.Bar(x=results['Item_Code'], y=results['Stores_Physical_Stock'], name='Physical Stock', marker_color='#38BDF8'))
-                        fig_units.add_trace(go.Bar(x=results['Item_Code'], y=results['Safety_Stock'], name='Safety Stock', marker_color='#F43F5E'))
+                        fig_units.add_trace(go.Bar(x=results['Item_Code'], y=results['Safety_Stock'], name='Buffer Stock', marker_color='#F43F5E'))
                         fig_units.add_trace(go.Bar(x=results['Item_Code'], y=results['ROP'], name='Reorder Point', marker_color='#FBBF24'))
                         fig_units.update_layout(
                             barmode='group',
-                            paper_bgcolor='#1E293B',
-                            plot_bgcolor='#1E293B',
-                            title=dict(text="Physical Units vs. Safety Buffer & ROP", font=dict(color='#F8FAFC', size=16)),
-                            font=dict(color='#F8FAFC'),
-                            legend=dict(font=dict(color='#F8FAFC')),
-                            xaxis=dict(color='#F8FAFC', tickfont=dict(color='#F8FAFC')),
-                            yaxis=dict(color='#F8FAFC', title="Units", title_font=dict(color='#F8FAFC'), tickfont=dict(color='#F8FAFC')),
+                            paper_bgcolor='#161B22', plot_bgcolor='#161B22',
+                            title=dict(text="Physical Units vs. Buffer & Reorder Point", font=dict(color='#E6EAF0', size=16)),
+                            font=dict(color='#E6EAF0'),
+                            legend=dict(font=dict(color='#E6EAF0')),
+                            xaxis=dict(color='#E6EAF0', tickfont=dict(color='#E6EAF0')),
+                            yaxis=dict(color='#E6EAF0', title="Units", title_font=dict(color='#E6EAF0'), tickfont=dict(color='#E6EAF0')),
                             height=420
                         )
                         st.plotly_chart(fig_units, width="stretch")
 
-                # --- 4. EXCEL EXPORT & LEAD-GEN CTA ---
-                buf = io.BytesIO()
-                with pd.ExcelWriter(buf, engine='xlsxwriter') as writer:
-                    results.to_excel(writer, sheet_name='Inventory_Optimization', index=False)
-                    wb, ws = writer.book, writer.sheets['Inventory_Optimization']
-                    h_fmt = wb.add_format({'bold': True, 'bg_color': '#0F172A', 'font_color': '#FFFFFF', 'border': 1})
-                    for col_idx, val in enumerate(results.columns):
-                        ws.write(0, col_idx, val, h_fmt)
-                        ws.set_column(col_idx, col_idx, max(len(str(val)) + 4, 12))
-
-                st.divider()
-                d1, d2 = st.columns([1, 1])
-                with d1:
-                    st.download_button(
-                        "📥 Download Formatted Audit Report (Excel)",
-                        data=buf.getvalue(),
-                        file_name=f"Inventory_Optimization_Report_{datetime.now().strftime('%Y%m%d')}.xlsx",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    )
-                with d2:
-                    st.link_button("📝 Share Feedback & Feature Request", "https://docs.google.com/forms/d/e/1FAIpQLSee7lV13AZ4594w2ZmzvB4mfUOMCOLPBbhQss-I37ng_gkksA/viewform?usp=sf_link")
-
                 st.caption("Early version. Please use the feedback button above to report wrong results or suggest changes.")
             except Exception as e:
-                st.error(f"Error running optimization: {e}. Check your column mappings in the expander above.")
+                st.error(f"Error running stock check: {e}. Check your column mappings in the expander above.")
