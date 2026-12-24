@@ -10,155 +10,65 @@ import plotly.express as px
 import plotly.graph_objects as go
 
 # --- PAGE CONFIG ---
-st.set_page_config(page_title="RM Inventory Optimization Engine", layout="wide", page_icon="🏭")
+st.set_page_config(page_title="OpsBench Stock Check", layout="wide", page_icon="🏭")
 
 # --- HIGH-POLISH SAAS STYLING ---
 st.markdown("""
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-    
-    html, body, [class*="css"] {
-        font-family: 'Inter', sans-serif;
+    @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap');
+    :root {
+        --bg:#0E1116; --surface:#161B22; --surface-2:#1F2630; --border:#2B3340;
+        --text:#E6EAF0; --muted:#9AA6B5; --primary:#38BDF8; --primary-hover:#7DD3FC; --on-primary:#04121C;
+        --danger:#F87171; --warn:#FBBF24; --ok:#34D399;
+        --r-sm:6px; --r-md:10px; --s-1:4px; --s-2:8px; --s-3:16px; --s-4:24px; --s-5:40px;
     }
-    
-    .stApp { 
-        background-color: #0F172A; 
-        color: #F8FAFC; 
-    }
-    
-    /* Clean Top KPI Cards */
-    .kpi-container {
-        display: flex;
-        gap: 16px;
-        margin-bottom: 24px;
-        flex-wrap: wrap;
-    }
-    .kpi-card {
-        flex: 1;
-        min-width: 240px;
-        background: #1E293B;
-        border: 1px solid #334155;
-        border-radius: 12px;
-        padding: 20px 24px;
-        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.2);
-        transition: transform 0.15s ease, border-color 0.15s ease;
-    }
-    .kpi-card:hover {
-        border-color: #0284C7;
-        transform: translateY(-2px);
-    }
-    .kpi-title {
-        color: #94A3B8;
-        font-size: 13px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        margin-bottom: 8px;
-    }
-    .kpi-value {
-        color: #FFFFFF;
-        font-size: 28px;
-        font-weight: 700;
-        line-height: 1.2;
-    }
-    .kpi-badge {
-        display: inline-block;
-        margin-top: 10px;
-        margin-right: 6px;
-        font-size: 12px;
-        font-weight: 600;
-        padding: 3px 10px;
-        border-radius: 20px;
-    }
-    .badge-red { background: rgba(239, 68, 68, 0.2); color: #F87171; border: 1px solid rgba(239, 68, 68, 0.4); }
-    .badge-amber { background: rgba(245, 158, 11, 0.2); color: #FBBF24; border: 1px solid rgba(245, 158, 11, 0.4); }
-    .badge-green { background: rgba(16, 185, 129, 0.2); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.4); }
+    html, body, [class*="css"] { font-family:'IBM Plex Sans', sans-serif; }
+    .stApp { background-color:var(--bg); color:var(--text); }
+    #MainMenu, footer { visibility:hidden; }
+    .block-container { max-width:1200px; padding-top:var(--s-4); }
 
-    /* Modern Table Wrapper */
-    .stDataFrame {
-        border: 1px solid #334155;
-        border-radius: 8px;
-        overflow: hidden;
-    }
-    
-    /* Primary & Download Buttons */
+    /* Hero */
+    .hero { padding:var(--s-4) 0 var(--s-3); border-bottom:1px solid var(--border); margin-bottom:var(--s-4); }
+    .brand { font-family:'IBM Plex Mono', monospace; font-weight:600; font-size:13px; letter-spacing:0.18em; color:var(--primary); margin-bottom:var(--s-2); }
+    .hero h1 { font-size:clamp(28px,4.4vw,44px); line-height:1.1; font-weight:700; letter-spacing:-0.02em; margin:0 0 var(--s-3); padding:0; color:var(--text); max-width:780px; }
+    .hero p { font-size:18px; color:var(--muted); margin:0 0 var(--s-3); max-width:640px; }
+    .steps { display:flex; gap:var(--s-2); flex-wrap:wrap; }
+    .steps span { background:var(--surface); border:1px solid var(--border); border-radius:var(--r-sm); padding:6px 12px; font-size:14px; font-weight:500; color:var(--text); }
+    .steps b { font-family:'IBM Plex Mono', monospace; color:var(--primary); margin-right:6px; }
+
+    /* KPI cards */
+    .kpi-container { display:flex; gap:var(--s-3); margin-bottom:var(--s-4); flex-wrap:wrap; }
+    .kpi-card { flex:1; min-width:240px; background:var(--surface); border:1px solid var(--border); border-top:4px solid var(--border); border-radius:var(--r-md); padding:20px 24px; }
+    .kpi-card:nth-child(1) { border-top-color:var(--danger); }
+    .kpi-card:nth-child(2) { border-top-color:var(--warn); }
+    .kpi-card:nth-child(3) { border-top-color:var(--ok); }
+    .kpi-title { color:var(--muted); font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:var(--s-2); }
+    .kpi-value { font-family:'IBM Plex Mono', monospace; color:#fff; font-size:34px; font-weight:600; line-height:1.15; }
+    .kpi-badge { display:inline-block; margin-top:10px; margin-right:6px; font-size:12px; font-weight:600; padding:3px 10px; border-radius:20px; }
+    .badge-red { background:rgba(248,113,113,.16); color:var(--danger); border:1px solid rgba(248,113,113,.4); }
+    .badge-amber { background:rgba(251,191,36,.16); color:var(--warn); border:1px solid rgba(251,191,36,.4); }
+    .badge-green { background:rgba(52,211,153,.16); color:var(--ok); border:1px solid rgba(52,211,153,.4); }
+
+    h2, h3 { letter-spacing:-0.01em; }
+    .stDataFrame { border:1px solid var(--border); border-radius:var(--r-md); overflow:hidden; }
+
+    /* Buttons */
     div.stButton > button, div.stDownloadButton > button, a.stLinkButton {
-        background-color: #0284C7 !important;
-        color: #FFFFFF !important;
-        border: none !important;
-        font-weight: 600 !important;
-        padding: 10px 24px !important;
-        border-radius: 8px !important;
-        box-shadow: 0 4px 6px -1px rgba(2, 132, 199, 0.3) !important;
+        background-color:var(--primary) !important; color:var(--on-primary) !important; border:none !important;
+        font-weight:600 !important; padding:10px 22px !important; border-radius:var(--r-sm) !important;
     }
-    div.stButton > button:hover, div.stDownloadButton > button:hover, a.stLinkButton:hover {
-        background-color: #0369A1 !important;
-    }
-    
-    /* Fix Upload Boxes & Browse Button */
-    [data-testid="stFileUploader"] {
-        background-color: #1E293B !important;
-        border: 1px dashed #475569 !important;
-        border-radius: 10px;
-        padding: 10px;
-    }
-    [data-testid="stFileUploader"] label {
-        color: #F8FAFC !important;
-        font-weight: 600;
-    }
-    [data-testid="stFileUploader"] section button {
-        background-color: #0284C7 !important;
-        color: #FFFFFF !important;
-        border: none !important;
-        font-weight: 600 !important;
-    }
-    [data-testid="stFileUploader"] section button:hover {
-        background-color: #0369A1 !important;
-    }
+    div.stButton > button:hover, div.stDownloadButton > button:hover, a.stLinkButton:hover { background-color:var(--primary-hover) !important; }
+    div.stButton > button:focus-visible, div.stDownloadButton > button:focus-visible { outline:3px solid #fff !important; outline-offset:2px; }
 
-    /* Fix Expander Header Contrast */
-    [data-testid="stExpander"] details summary {
-        background-color: #1E293B !important;
-        color: #F8FAFC !important;
-        border-radius: 8px;
-    }
-    [data-testid="stExpander"] details summary:hover {
-        background-color: #334155 !important;
-        color: #FFFFFF !important;
-    }
-
-    /* Fix Inactive Tab Text Contrast */
-    button[data-baseweb="tab"] {
-        color: #CBD5E1 !important;
-    }
-    button[data-baseweb="tab"][aria-selected="true"] {
-        color: #38BDF8 !important;
-    }
-
-    /* Lead-Gen Advisory Box */
-    .consult-banner {
-        background: linear-gradient(135deg, #0F766E 0%, #134E4A 100%);
-        border: 1px solid #2DD4BF;
-        border-radius: 12px;
-        padding: 24px 28px;
-        margin-top: 32px;
-        color: #FFFFFF;
-    }
-    .cta-btn {
-        display: inline-block;
-        margin-top: 14px;
-        background-color: #FFFFFF;
-        color: #0F766E !important;
-        font-weight: 700;
-        font-size: 14px;
-        padding: 10px 20px;
-        border-radius: 8px;
-        text-decoration: none;
-        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
-    }
-    .cta-btn:hover {
-        background-color: #F0FDFA;
-    }
+    /* Uploads, expanders, tabs */
+    [data-testid="stFileUploader"] { background-color:var(--surface) !important; border:1px dashed #475569 !important; border-radius:var(--r-md); padding:10px; }
+    [data-testid="stFileUploader"] label { color:var(--text) !important; font-weight:600; }
+    [data-testid="stFileUploader"] section button { background-color:var(--primary) !important; color:var(--on-primary) !important; border:none !important; font-weight:600 !important; }
+    [data-testid="stFileUploader"] section button:hover { background-color:var(--primary-hover) !important; }
+    [data-testid="stExpander"] details summary { background-color:var(--surface) !important; color:var(--text) !important; border-radius:var(--r-sm); }
+    [data-testid="stExpander"] details summary:hover { background-color:var(--surface-2) !important; }
+    button[data-baseweb="tab"] { color:var(--muted) !important; font-weight:500; }
+    button[data-baseweb="tab"][aria-selected="true"] { color:var(--primary) !important; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -369,7 +279,14 @@ def calculate_inventory_metrics(df_master, df_issues, df_po, csl_param, h_cost_p
     return final_df
 
 # --- HEADER & DATA SECURITY ---
-st.title("🏭 Plant Raw Material Inventory Optimization Engine")
+st.markdown("""
+<div class="hero">
+  <div class="brand">OPSBENCH / STOCK CHECK</div>
+  <h1>Know what to order, and where your cash is stuck.</h1>
+  <p>Upload your stock, usage and purchase lists. Get a clear order-now list in about a minute.</p>
+  <div class="steps"><span><b>1</b>Upload 3 lists</span><span><b>2</b>Review the action list</span><span><b>3</b>Download the report</span></div>
+</div>
+""", unsafe_allow_html=True)
 
 st.info(
     "🔒 **Privacy note:** Files are processed in the app server's memory during your session and this app does not save them. "
