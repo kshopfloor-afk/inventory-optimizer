@@ -3,10 +3,8 @@ import pandas as pd
 import numpy as np
 from scipy.stats import norm
 import io
-import os
 import urllib.parse
 import plotly.express as px
-import plotly.graph_objects as go
 
 # --- PAGE CONFIG ---
 st.set_page_config(
@@ -47,7 +45,7 @@ st.markdown("""
     html, body, [class*="css"] { font-family: 'IBM Plex Sans', sans-serif; color: var(--text); }
     .stApp { background-color: var(--bg); }
     #MainMenu, footer { visibility: hidden; }
-    .block-container { max-width: 1220px; padding-top: 1.5rem; }
+    .block-container { max-width: 1220px; padding-top: 2.5rem; }
 
     section[data-testid="stSidebar"] {
         background-color: var(--surface) !important;
@@ -275,27 +273,38 @@ def render_mapping(df, required_cols, optional_cols, label, key_prefix):
 
 def load_sample_datasets():
     m = pd.DataFrame([
+        # 1. Urgent Stockout Risk (physical stock <= safety buffer, no open PO)
         {"Item_Code": "SMC-001", "Description": "Tinplate Sheet 0.22mm", "Category": "Raw Material", "Supplier_Name": "Coastal Metals Ltd", "Stores_Physical_Stock": 5, "Unit_Cost": 1200.5, "Supplier_MOQ": 50, "Pack_Size": 5, "Default_Lead_Days": 21},
-        {"Item_Code": "SMC-002", "Description": "Food-Grade Lacquer Drum", "Category": "Raw Material", "Supplier_Name": "Apex Coatings", "Stores_Physical_Stock": 20, "Unit_Cost": 950.0, "Supplier_MOQ": 30, "Pack_Size": 5, "Default_Lead_Days": 14},
-        {"Item_Code": "BRG-201", "Description": "Ball Bearing 6204-2RS", "Category": "Spares", "Supplier_Name": "Sri Ganesh Hardware", "Stores_Physical_Stock": 200, "Unit_Cost": 145.0, "Supplier_MOQ": 20, "Pack_Size": 10, "Default_Lead_Days": 7},
-        {"Item_Code": "PKG-301", "Description": "Corrugated Box 40x40x40", "Category": "Packaging", "Supplier_Name": "Karavali Packaging", "Stores_Physical_Stock": 2500, "Unit_Cost": 32.0, "Supplier_MOQ": 1000, "Pack_Size": 100, "Default_Lead_Days": 5},
-        {"Item_Code": "FST-102", "Description": "SS Hex Bolt M8", "Category": "Fasteners", "Supplier_Name": "Sri Ganesh Hardware", "Stores_Physical_Stock": 15000, "Unit_Cost": 2.5, "Supplier_MOQ": 5000, "Pack_Size": 1000, "Default_Lead_Days": 10},
+        # 2. Order This Week (above safety buffer, but below Reorder Level)
+        {"Item_Code": "SMC-002", "Description": "Food-Grade Lacquer Drum", "Category": "Raw Material", "Supplier_Name": "Apex Coatings", "Stores_Physical_Stock": 18, "Unit_Cost": 950.0, "Supplier_MOQ": 20, "Pack_Size": 5, "Default_Lead_Days": 14},
+        # 3. Expedite Open PO (low stock, but 5,000 units already in transit)
         {"Item_Code": "FST-101", "Description": "Aluminium Rivet 4mm", "Category": "Fasteners", "Supplier_Name": "Coastal Metals Ltd", "Stores_Physical_Stock": 50, "Unit_Cost": 1.5, "Supplier_MOQ": 5000, "Pack_Size": 1000, "Default_Lead_Days": 12},
+        # 4. Healthy (enough stock to cover lead time + buffer, not overstocked)
+        {"Item_Code": "BRG-201", "Description": "Ball Bearing 6204-2RS", "Category": "Spares", "Supplier_Name": "Sri Ganesh Hardware", "Stores_Physical_Stock": 28, "Unit_Cost": 145.0, "Supplier_MOQ": 10, "Pack_Size": 5, "Default_Lead_Days": 7},
+        # 5. Healthy (with open PO keeping supply smooth)
+        {"Item_Code": "PKG-301", "Description": "Corrugated Box 40x40x40", "Category": "Packaging", "Supplier_Name": "Karavali Packaging", "Stores_Physical_Stock": 650, "Unit_Cost": 32.0, "Supplier_MOQ": 500, "Pack_Size": 100, "Default_Lead_Days": 5},
+        # 6. Overstocked / Cash Stuck (way more stock than 30+ days cover)
+        {"Item_Code": "FST-102", "Description": "SS Hex Bolt M8 (Overstocked)", "Category": "Fasteners", "Supplier_Name": "Sri Ganesh Hardware", "Stores_Physical_Stock": 15000, "Unit_Cost": 2.5, "Supplier_MOQ": 5000, "Pack_Size": 1000, "Default_Lead_Days": 10},
+        # 7. Dead / Non-Moving (zero usage in the entire period)
         {"Item_Code": "OBS-901", "Description": "Legacy Printed Carton (Old)", "Category": "Packaging", "Supplier_Name": "Karavali Packaging", "Stores_Physical_Stock": 3200, "Unit_Cost": 45.0, "Supplier_MOQ": 500, "Pack_Size": 100, "Default_Lead_Days": 7},
+        # 8. Edge Case: Missing Unit Cost (proves Data Sanity Strip catches 0/blank cost)
+        {"Item_Code": "MSC-404", "Description": "Masking Tape 2-inch (No Cost)", "Category": "Consumables", "Supplier_Name": "Sri Ganesh Hardware", "Stores_Physical_Stock": 40, "Unit_Cost": 0.0, "Supplier_MOQ": 20, "Pack_Size": 10, "Default_Lead_Days": 5},
     ])
     i = pd.DataFrame([
         {"Item_Code": "SMC-001", "Date": "2026-10-01", "Qty_Issued": 12},
         {"Item_Code": "SMC-001", "Date": "2026-10-15", "Qty_Issued": 14},
         {"Item_Code": "SMC-001", "Date": "2026-10-28", "Qty_Issued": 10},
-        {"Item_Code": "SMC-002", "Date": "2026-10-05", "Qty_Issued": 6},
-        {"Item_Code": "SMC-002", "Date": "2026-10-20", "Qty_Issued": 8},
+        {"Item_Code": "SMC-002", "Date": "2026-10-05", "Qty_Issued": 10},
+        {"Item_Code": "SMC-002", "Date": "2026-10-16", "Qty_Issued": 8},
+        {"Item_Code": "SMC-002", "Date": "2026-10-24", "Qty_Issued": 9},
+        {"Item_Code": "FST-101", "Date": "2026-10-06", "Qty_Issued": 500},
+        {"Item_Code": "FST-101", "Date": "2026-10-18", "Qty_Issued": 450},
         {"Item_Code": "BRG-201", "Date": "2026-10-02", "Qty_Issued": 12},
-        {"Item_Code": "BRG-201", "Date": "2026-10-25", "Qty_Issued": 10},
+        {"Item_Code": "BRG-201", "Date": "2026-10-20", "Qty_Issued": 10},
         {"Item_Code": "PKG-301", "Date": "2026-10-03", "Qty_Issued": 350},
         {"Item_Code": "PKG-301", "Date": "2026-10-22", "Qty_Issued": 400},
         {"Item_Code": "FST-102", "Date": "2026-10-04", "Qty_Issued": 500},
-        {"Item_Code": "FST-101", "Date": "2026-10-06", "Qty_Issued": 500},
-        {"Item_Code": "FST-101", "Date": "2026-10-18", "Qty_Issued": 450},
+        {"Item_Code": "MSC-404", "Date": "2026-10-10", "Qty_Issued": 15},
     ])
     p = pd.DataFrame([
         {"Item_Code": "SMC-001", "PO_Date": "2026-09-01", "GRN_Date": "2026-09-24", "Open_Pending_Qty": 0},
@@ -331,7 +340,6 @@ def _round_up_pack(qty, moq, pack):
 # --- FAST VECTORIZED ENGINE ---
 def calculate_inventory_metrics(df_master, df_issues, df_po, csl_map, h_cost_pct, po_cost):
     m = df_master.copy()
-    # Apply safe defaults for optional columns
     if 'Description' not in m.columns:
         m['Description'] = m['Item_Code']
     if 'Category' not in m.columns:
@@ -357,7 +365,6 @@ def calculate_inventory_metrics(df_master, df_issues, df_po, csl_map, h_cost_pct
     m['Pack_Size'] = pd.to_numeric(m['Pack_Size'], errors='coerce').fillna(1).replace(0, 1).clip(lower=1)
     m['Default_Lead_Days'] = pd.to_numeric(m['Default_Lead_Days'], errors='coerce').fillna(7).clip(lower=1)
 
-    # Vectorized demand stats
     iss = df_issues.copy()
     iss['Item_Code'] = iss['Item_Code'].astype(str).str.strip()
     iss['Date'] = _parse_dates(iss['Date'])
@@ -382,7 +389,6 @@ def calculate_inventory_metrics(df_master, df_issues, df_po, csl_map, h_cost_pct
         'sigma_D': pivot.std(axis=1, ddof=1).fillna(0).values if total_days > 1 else 0.0,
     })
 
-    # Vectorized Lead-time & Open PO stats
     if df_po is not None and not df_po.empty:
         po = df_po.copy()
         po['Item_Code'] = po['Item_Code'].astype(str).str.strip()
@@ -407,10 +413,8 @@ def calculate_inventory_metrics(df_master, df_issues, df_po, csl_map, h_cost_pct
 
     df[['Total_Issued', 'mu_D', 'sigma_D', 'Open_Pending_Qty']] = df[['Total_Issued', 'mu_D', 'sigma_D', 'Open_Pending_Qty']].fillna(0)
     df['mu_L'] = df['hist_mu_L'].fillna(df['Default_Lead_Days'])
-    # Apply conservative 15% LT buffer if vendor only has 0-1 historical PO
     df['sigma_L'] = np.where(df['po_count'].fillna(0) > 1, df['hist_sigma_L'].fillna(0), df['mu_L'] * 0.15)
 
-    # Annual spend & ABC class
     df['Annual_Demand'] = df['mu_D'] * 365.0
     df['Annual_Spend'] = df['Annual_Demand'] * df['Unit_Cost']
     df = df.sort_values('Annual_Spend', ascending=False).reset_index(drop=True)
@@ -421,13 +425,11 @@ def calculate_inventory_metrics(df_master, df_issues, df_po, csl_map, h_cost_pct
     df['Target_CSL'] = df['Priority_Class'].map(csl_map).fillna(0.95)
     df['Z_Score'] = df['Target_CSL'].apply(lambda x: norm.ppf(min(max(x, 0.50), 0.999)))
 
-    # Safety Buffer & Reorder Level
     df['Safety_Buffer'] = np.ceil(
         df['Z_Score'] * np.sqrt(df['mu_L'] * (df['sigma_D'] ** 2) + (df['mu_D'] ** 2) * (df['sigma_L'] ** 2))
     ).fillna(0).astype(int)
     df['Reorder_Level'] = np.ceil(df['mu_D'] * df['mu_L'] + df['Safety_Buffer']).astype(int)
 
-    # EOQ & Order Qty
     holding_rs = h_cost_pct * df['Unit_Cost']
     df['Raw_EOQ'] = np.where(
         (holding_rs > 0) & (df['Annual_Demand'] > 0),
@@ -439,12 +441,10 @@ def calculate_inventory_metrics(df_master, df_issues, df_po, csl_map, h_cost_pct
     df['Days_Of_Stock'] = np.where(df['mu_D'] > 0, df['Stores_Physical_Stock'] / df['mu_D'], 999.0)
     df['Stock_Value'] = df['Stores_Physical_Stock'] * df['Unit_Cost']
 
-    # Excess / Locked Cash (stock above Reorder_Level + 30 days cover, or zero usage dead stock)
     target_max = df['Reorder_Level'] + np.ceil(df['mu_D'] * 30.0)
     df['Excess_Qty'] = np.maximum(0, df['Stores_Physical_Stock'] - target_max).astype(int)
     df['Locked_Cash'] = np.where(df['mu_D'] == 0, df['Stock_Value'], df['Excess_Qty'] * df['Unit_Cost'])
 
-    # Action Status & Recommended Order Qty
     def _classify(r):
         if r['mu_D'] == 0 and r['Stores_Physical_Stock'] > 0:
             return "Dead / Non-Moving"
@@ -491,7 +491,7 @@ def build_excel_report(df, is_pro):
             )
     return buf.getvalue()
 
-# --- SIDEBAR: PLAN, LICENSE & SETTINGS ---
+# --- SIDEBAR ---
 with st.sidebar:
     st.markdown("### Plan & Access")
     license_key = st.text_input("Pro License Key (optional)", type="password", placeholder="e.g. OPSBENCH-PRO-2026")
@@ -554,48 +554,101 @@ with col_tpl:
 
 df_master = df_issues = df_po = None
 
+def _read_file(f):
+    return pd.read_csv(f) if f.name.lower().endswith(".csv") else pd.read_excel(f)
+
 if mode == "Try Instant Sample Factory Data":
     df_master, df_issues, df_po = load_sample_datasets()
 else:
-    u1, u2, u3 = st.columns(3)
-    f_master = u1.file_uploader("1. Item Stock Sheet (Required)", type=["csv", "xlsx"])
-    f_issues = u2.file_uploader("2. Consumption / Issue Sheet (Required)", type=["csv", "xlsx"])
-    f_po = u3.file_uploader("3. PO / GRN Register (Optional)", type=["csv", "xlsx"])
+    upload_style = st.radio(
+        "How is your data organized?",
+        ["Single Excel Workbook (1 file with multiple sheets)", "Separate Files (2–3 CSV / Excel exports)"],
+        horizontal=True,
+    )
 
-    def _read_file(f):
-        return pd.read_csv(f) if f.name.lower().endswith(".csv") else pd.read_excel(f)
+    if upload_style.startswith("Single Excel"):
+        wb = st.file_uploader("Upload 1 Excel Workbook (.xlsx / .xls)", type=["xlsx", "xls"])
+        if wb:
+            xl = pd.ExcelFile(wb)
+            sheets = xl.sheet_names
+            if len(sheets) < 2:
+                st.error("Your workbook needs at least 2 sheets: one for Item Stock and one for Usage/Consumption.")
+                st.stop()
 
-    if f_master and f_issues:
-        raw_m = _read_file(f_master)
-        raw_i = _read_file(f_issues)
-        raw_p = _read_file(f_po) if f_po else None
+            st.caption(f"Detected {len(sheets)} sheet(s): {', '.join(sheets)}")
+            s1, s2, s3 = st.columns(3)
+            sh_m = s1.selectbox("Item Stock Sheet", sheets, index=0)
+            sh_i = s2.selectbox("Consumption / Usage Sheet", sheets, index=1 if len(sheets) > 1 else 0)
+            po_opts = ["-- None / Skip --"] + sheets
+            sh_p = s3.selectbox("PO / GRN Sheet (Optional)", po_opts, index=3 if len(sheets) > 2 else 0)
 
-        with st.expander("Verify Auto-Detected Columns (Optional fields auto-default)", expanded=False):
-            df_master = render_mapping(
-                raw_m,
-                required_cols=['Item_Code', 'Stores_Physical_Stock'],
-                optional_cols=['Description', 'Category', 'Supplier_Name', 'Unit_Cost', 'Supplier_MOQ', 'Pack_Size', 'Default_Lead_Days'],
-                label="Item Stock Sheet",
-                key_prefix="m",
-            )
-            df_issues = render_mapping(
-                raw_i,
-                required_cols=['Item_Code', 'Date', 'Qty_Issued'],
-                optional_cols=[],
-                label="Consumption / Issue Sheet",
-                key_prefix="i",
-            )
-            if raw_p is not None:
-                df_po = render_mapping(
-                    raw_p,
-                    required_cols=['Item_Code'],
-                    optional_cols=['PO_Date', 'GRN_Date', 'Open_Pending_Qty'],
-                    label="PO / GRN Register",
-                    key_prefix="p",
+            raw_m = xl.parse(sh_m)
+            raw_i = xl.parse(sh_i)
+            raw_p = xl.parse(sh_p) if sh_p != "-- None / Skip --" else None
+
+            with st.expander("Verify Auto-Detected Columns (Optional fields auto-default)", expanded=False):
+                df_master = render_mapping(
+                    raw_m,
+                    required_cols=['Item_Code', 'Stores_Physical_Stock'],
+                    optional_cols=['Description', 'Category', 'Supplier_Name', 'Unit_Cost', 'Supplier_MOQ', 'Pack_Size', 'Default_Lead_Days'],
+                    label=f"Sheet: {sh_m}",
+                    key_prefix="wb_m",
                 )
+                df_issues = render_mapping(
+                    raw_i,
+                    required_cols=['Item_Code', 'Date', 'Qty_Issued'],
+                    optional_cols=[],
+                    label=f"Sheet: {sh_i}",
+                    key_prefix="wb_i",
+                )
+                if raw_p is not None:
+                    df_po = render_mapping(
+                        raw_p,
+                        required_cols=['Item_Code'],
+                        optional_cols=['PO_Date', 'GRN_Date', 'Open_Pending_Qty'],
+                        label=f"Sheet: {sh_p}",
+                        key_prefix="wb_p",
+                    )
+        else:
+            st.info("Upload your single multi-sheet Excel file (or use the **Download Sample Excel** button above as a starting point).")
+            st.stop()
     else:
-        st.info("Upload **Item Stock** and **Consumption/Issue** sheets above—or switch to **Sample Factory Data** to explore right away.")
-        st.stop()
+        u1, u2, u3 = st.columns(3)
+        f_master = u1.file_uploader("1. Item Stock Sheet (Required)", type=["csv", "xlsx"])
+        f_issues = u2.file_uploader("2. Consumption / Issue Sheet (Required)", type=["csv", "xlsx"])
+        f_po = u3.file_uploader("3. PO / GRN Register (Optional)", type=["csv", "xlsx"])
+
+        if f_master and f_issues:
+            raw_m = _read_file(f_master)
+            raw_i = _read_file(f_issues)
+            raw_p = _read_file(f_po) if f_po else None
+
+            with st.expander("Verify Auto-Detected Columns (Optional fields auto-default)", expanded=False):
+                df_master = render_mapping(
+                    raw_m,
+                    required_cols=['Item_Code', 'Stores_Physical_Stock'],
+                    optional_cols=['Description', 'Category', 'Supplier_Name', 'Unit_Cost', 'Supplier_MOQ', 'Pack_Size', 'Default_Lead_Days'],
+                    label="Item Stock Sheet",
+                    key_prefix="m",
+                )
+                df_issues = render_mapping(
+                    raw_i,
+                    required_cols=['Item_Code', 'Date', 'Qty_Issued'],
+                    optional_cols=[],
+                    label="Consumption / Issue Sheet",
+                    key_prefix="i",
+                )
+                if raw_p is not None:
+                    df_po = render_mapping(
+                        raw_p,
+                        required_cols=['Item_Code'],
+                        optional_cols=['PO_Date', 'GRN_Date', 'Open_Pending_Qty'],
+                        label="PO / GRN Register",
+                        key_prefix="p",
+                    )
+        else:
+            st.info("Upload **Item Stock** and **Consumption/Issue** sheets above—or switch to **Sample Factory Data** to explore right away.")
+            st.stop()
 
 if df_master is None or df_issues is None:
     st.stop()
@@ -625,11 +678,15 @@ po_value_total = float(res['Order_Cost_Est'].sum())
 locked_cash_total = float(res['Locked_Cash'].sum())
 healthy_cnt = int((res['Action_Status'] == 'Healthy').sum())
 
+action_total = urgent_cnt + order_cnt
+action_label = "SKU" if action_total == 1 else "SKUs"
+healthy_label = "SKU" if healthy_cnt == 1 else "SKUs"
+
 st.markdown(f"""
 <div class="kpi-grid">
     <div class="kpi-card red">
         <div class="kpi-title">Urgent / Action Needed</div>
-        <div class="kpi-value">{urgent_cnt + order_cnt} SKUs</div>
+        <div class="kpi-value">{action_total} {action_label}</div>
         <span class="kpi-badge badge-red">{urgent_cnt} stockout risk • {expedite_cnt} chase PO</span>
     </div>
     <div class="kpi-card amber">
@@ -640,12 +697,11 @@ st.markdown(f"""
     <div class="kpi-card green">
         <div class="kpi-title">Weekly PO Spend Needed</div>
         <div class="kpi-value">₹{po_value_total:,.0f}</div>
-        <span class="kpi-badge badge-green">{healthy_cnt} SKUs healthy</span>
+        <span class="kpi-badge badge-green">{healthy_cnt} {healthy_label} healthy</span>
     </div>
 </div>
 """, unsafe_allow_html=True)
 
-# Apply Freemium display slice
 hidden_skus = max(0, len(res) - FREE_SKU_LIMIT) if not is_pro else 0
 display_df = res if is_pro else res.head(FREE_SKU_LIMIT)
 
