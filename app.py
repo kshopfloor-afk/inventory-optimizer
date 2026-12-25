@@ -155,7 +155,7 @@ st.markdown("""
     .stDataFrame { border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
 
     /* Buttons */
-    div.stButton > button, div.stDownloadButton > button, a.stLinkButton {
+    div.stButton > button, div.stDownloadButton > button {
         background-color: var(--primary) !important;
         color: var(--on-primary) !important;
         border: none !important;
@@ -163,12 +163,29 @@ st.markdown("""
         padding: 10px 22px !important;
         border-radius: var(--r-sm) !important;
     }
-    div.stButton > button:hover, div.stDownloadButton > button:hover, a.stLinkButton:hover {
+    div.stButton > button:hover, div.stDownloadButton > button:hover {
         background-color: var(--primary-hover) !important;
     }
     div.stButton > button:focus-visible, div.stDownloadButton > button:focus-visible {
         outline: 3px solid #fff !important;
         outline-offset: 2px;
+    }
+
+    /* Link Button (Feedback) — Prominent Outline Fix */
+    [data-testid="stLinkButton"] a {
+        background-color: var(--surface-2) !important;
+        color: var(--text) !important;
+        border: 1px solid var(--primary) !important;
+        font-weight: 600 !important;
+        padding: 10px 22px !important;
+        border-radius: var(--r-sm) !important;
+        text-decoration: none !important;
+        display: inline-flex !important;
+        align-items: center !important;
+    }
+    [data-testid="stLinkButton"] a:hover {
+        background-color: var(--primary) !important;
+        color: var(--on-primary) !important;
     }
 
     /* Tabs — High Contrast Fix */
@@ -237,6 +254,8 @@ st.markdown("""
     }
 </style>
 """, unsafe_allow_html=True)
+
+FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSee7lV13AZ4594w2ZmzvB4mfUOMCOLPBbhQss-I37ng_gkksA/viewform?usp=sf_link"
 
 # --- COLUMN SYNONYMS & AUTO-DETECTION ---
 SYNONYMS = {
@@ -644,18 +663,14 @@ if df_master is not None and df_issues is not None:
                         ws.write(0, col_idx, val, h_fmt)
                         ws.set_column(col_idx, col_idx, max(len(str(val)) + 4, 12))
 
-                d1, d2 = st.columns([1, 1])
-                with d1:
-                    st.download_button(
-                        "📥 Download Formatted Audit Report (Excel)",
-                        data=buf.getvalue(),
-                        file_name=f"Inventory_Optimization_Report_{datetime.now().strftime('%Y%m%d')}.xlsx",
-                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    )
-                with d2:
-                    st.link_button("📝 Share Feedback & Feature Request", "https://docs.google.com/forms/d/e/1FAIpQLSee7lV13AZ4594w2ZmzvB4mfUOMCOLPBbhQss-I37ng_gkksA/viewform?usp=sf_link")
+                st.download_button(
+                    "📥 Download Formatted Audit Report (Excel)",
+                    data=buf.getvalue(),
+                    file_name=f"Inventory_Optimization_Report_{datetime.now().strftime('%Y%m%d')}.xlsx",
+                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                )
 
-                # Action Triage Table
+                # Action Triage Table (hide_index=True gives Item_Code & Description breathing room)
                 st.markdown("### 🎯 Action List (Item by Item)")
 
                 def highlight_status(val):
@@ -679,61 +694,97 @@ if df_master is not None and df_issues is not None:
 
                 st.dataframe(
                     display_df.style.map(highlight_status, subset=['Action_Status']),
-                    width="stretch"
+                    width="stretch",
+                    hide_index=True
                 )
 
-                # Dual Charts
+                # Dual Charts — Actionable & Readable
                 st.markdown("---")
-                with st.expander("📊 Visual Analytics: Stock Health vs. Reorder Point", expanded=True):
-                    c_tab1, c_tab2 = st.tabs(["⚡ Stock Health (% of Reorder Point)", "📦 Unit Comparison"])
+                with st.expander("📊 Visual Analytics: Stock Health & Cash Impact", expanded=True):
+                    c_tab1, c_tab2 = st.tabs(["⚡ Stock Health (Sorted by Urgency)", "💰 Cash Impact by SKU (₹)"])
 
                     with c_tab1:
+                        chart_df = results.copy()
+                        chart_df['Label'] = chart_df['Item_Code'].astype(str) + " — " + chart_df['Description'].astype(str).str.slice(0, 22)
+                        chart_df['Health_Capped'] = chart_df['Stock_Health_Ratio'].clip(upper=300)
+                        chart_df['Text_Label'] = chart_df['Stock_Health_Ratio'].apply(lambda x: f"{x:,.0f}%")
+                        chart_df = chart_df.sort_values('Stock_Health_Ratio', ascending=True)
+
                         fig_ratio = px.bar(
-                            results,
-                            x='Item_Code',
-                            y='Stock_Health_Ratio',
+                            chart_df,
+                            y='Label',
+                            x='Health_Capped',
+                            orientation='h',
                             color='Action_Status',
+                            text='Text_Label',
                             color_discrete_map={
                                 'CRITICAL STOCKOUT THREAT': '#EF4444',
                                 'RELEASE PURCHASE ORDER': '#F59E0B',
-                                'EXPEDITE IN-TRANSIT GRN': '#3B82F6',
+                                'EXPEDITE IN-TRANSIT GRN': '#38BDF8',
                                 'HEALTHY INVENTORY': '#10B981'
                             },
-                            labels={'Stock_Health_Ratio': 'Stock / ROP (%)', 'Item_Code': 'SKU'}
+                            labels={'Health_Capped': 'Stock / Reorder Point (%)', 'Label': ''}
                         )
-                        fig_ratio.add_hline(
-                            y=100, line_dash="dash", line_color="#F8FAFC",
-                            annotation_text="100% ROP Threshold",
+                        fig_ratio.update_traces(
+                            textposition='outside',
+                            cliponaxis=False,
+                            textfont=dict(color='#E6EAF0', size=12)
+                        )
+                        fig_ratio.add_vline(
+                            x=100, line_dash="dash", line_color="#F8FAFC", line_width=1.5,
+                            annotation_text="100% ROP",
+                            annotation_position="top",
                             annotation_font_color="#F8FAFC"
                         )
                         fig_ratio.update_layout(
-                            paper_bgcolor='#161B22', plot_bgcolor='#161B22',
-                            title=dict(text="Stock Health Index (% of Reorder Point Covered)", font=dict(color='#E6EAF0', size=16)),
+                            paper_bgcolor='#161B22',
+                            plot_bgcolor='#161B22',
+                            title=dict(text="Stock Health vs. Reorder Point (Actual % labeled, bar capped at 300%)", font=dict(color='#E6EAF0', size=15)),
                             font=dict(color='#E6EAF0'),
-                            legend=dict(font=dict(color='#E6EAF0'), title=dict(font=dict(color='#E6EAF0'))),
-                            xaxis=dict(color='#E6EAF0', title_font=dict(color='#E6EAF0'), tickfont=dict(color='#E6EAF0')),
-                            yaxis=dict(range=[0, 250], color='#E6EAF0', title="Stock / ROP (% — capped at 250%)", title_font=dict(color='#E6EAF0'), tickfont=dict(color='#E6EAF0')),
-                            height=420
+                            legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='left', x=0, font=dict(color='#E6EAF0'), title=None),
+                            xaxis=dict(range=[0, 360], color='#9AA6B5', gridcolor='#2B3340', zeroline=False),
+                            yaxis=dict(color='#E6EAF0', categoryorder='array', categoryarray=chart_df['Label'].tolist()),
+                            margin=dict(l=10, r=40, t=70, b=40),
+                            height=max(360, len(chart_df) * 48)
                         )
                         st.plotly_chart(fig_ratio, width="stretch")
 
                     with c_tab2:
-                        fig_units = go.Figure()
-                        fig_units.add_trace(go.Bar(x=results['Item_Code'], y=results['Stores_Physical_Stock'], name='Physical Stock', marker_color='#38BDF8'))
-                        fig_units.add_trace(go.Bar(x=results['Item_Code'], y=results['Safety_Stock'], name='Buffer Stock', marker_color='#F43F5E'))
-                        fig_units.add_trace(go.Bar(x=results['Item_Code'], y=results['ROP'], name='Reorder Point', marker_color='#FBBF24'))
-                        fig_units.update_layout(
-                            barmode='group',
-                            paper_bgcolor='#161B22', plot_bgcolor='#161B22',
-                            title=dict(text="Physical Units vs. Buffer & Reorder Point", font=dict(color='#E6EAF0', size=16)),
-                            font=dict(color='#E6EAF0'),
-                            legend=dict(font=dict(color='#E6EAF0')),
-                            xaxis=dict(color='#E6EAF0', tickfont=dict(color='#E6EAF0')),
-                            yaxis=dict(color='#E6EAF0', title="Units", title_font=dict(color='#E6EAF0'), tickfont=dict(color='#E6EAF0')),
-                            height=420
-                        )
-                        st.plotly_chart(fig_units, width="stretch")
+                        wc_df = results[['Item_Code', 'Order_Spend_Required', 'Excess_Capital_Locked']].copy()
+                        wc_df = wc_df[(wc_df['Order_Spend_Required'] > 0) | (wc_df['Excess_Capital_Locked'] > 0)]
 
+                        if wc_df.empty:
+                            st.info("No urgent order spend or excess stock capital detected for the current settings.")
+                        else:
+                            fig_wc = go.Figure()
+                            fig_wc.add_trace(go.Bar(
+                                x=wc_df['Item_Code'], y=wc_df['Order_Spend_Required'],
+                                name='Urgent Order Spend (₹)', marker_color='#F59E0B',
+                                text=wc_df['Order_Spend_Required'].apply(lambda v: f"₹{v:,.0f}" if v > 0 else ""),
+                                textposition='outside'
+                            ))
+                            fig_wc.add_trace(go.Bar(
+                                x=wc_df['Item_Code'], y=wc_df['Excess_Capital_Locked'],
+                                name='Cash Locked in Excess (₹)', marker_color='#34D399',
+                                text=wc_df['Excess_Capital_Locked'].apply(lambda v: f"₹{v:,.0f}" if v > 0 else ""),
+                                textposition='outside'
+                            ))
+                            fig_wc.update_layout(
+                                barmode='group',
+                                paper_bgcolor='#161B22',
+                                plot_bgcolor='#161B22',
+                                title=dict(text="Where Your Cash Is Needed vs. Locked (by SKU)", font=dict(color='#E6EAF0', size=15)),
+                                font=dict(color='#E6EAF0'),
+                                legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='left', x=0, font=dict(color='#E6EAF0')),
+                                xaxis=dict(color='#E6EAF0'),
+                                yaxis=dict(color='#9AA6B5', gridcolor='#2B3340', title="Amount (₹)"),
+                                margin=dict(l=10, r=20, t=70, b=40),
+                                height=420
+                            )
+                            st.plotly_chart(fig_wc, width="stretch")
+
+                st.divider()
+                st.link_button("📝 Share Feedback & Feature Request", FEEDBACK_URL)
                 st.caption("Early version. Please use the feedback button above to report wrong results or suggest changes.")
             except Exception as e:
                 st.error(f"Error running stock check: {e}. Check your column mappings in the expander above.")
