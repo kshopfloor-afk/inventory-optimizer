@@ -200,11 +200,11 @@ def sample():
     return m, pd.DataFrame(iss, columns=["Item_Code","Date","Qty_Issued"]), p
 
 def excel(df):
-    b = io.BytesIO()
+    b = io.BytesIO(); n = lambda d: d.rename(columns=NICE)
     with pd.ExcelWriter(b, engine="xlsxwriter") as w:
-        df.to_excel(w, sheet_name="Full_Action_Plan", index=False)
-        df[df["Recommended_Order_Qty"] > 0][["Item_Code","Description","Supplier_Name","Action_Status","Stores_Physical_Stock","Days_Of_Stock","Recommended_Order_Qty","Order_Cost_Est"]].to_excel(w, sheet_name="Orders_To_Place", index=False)
-        df[df["Locked_Cash"] > 0].sort_values("Locked_Cash", ascending=False)[["Item_Code","Description","Action_Status","Stores_Physical_Stock","Excess_Qty","Locked_Cash"]].to_excel(w, sheet_name="Cash_Tied_Up", index=False)
+        n(df.drop(columns=["Action_Status"])).to_excel(w, sheet_name="Full_Action_Plan", index=False)
+        n(df[df["Recommended_Order_Qty"] > 0][["Item_Code", "Description", "Supplier_Name", "Status", "Stores_Physical_Stock", "Days_Of_Stock", "Recommended_Order_Qty", "Order_Cost_Est"]]).to_excel(w, sheet_name="Orders_To_Place", index=False)
+        n(df[df["Locked_Cash"] > 0].sort_values("Locked_Cash", ascending=False)[["Item_Code", "Description", "Status", "Stores_Physical_Stock", "Excess_Qty", "Locked_Cash"]]).to_excel(w, sheet_name="Cash_Tied_Up", index=False)
     return b.getvalue()
 
 # ---------------- UI ----------------
@@ -213,11 +213,13 @@ with st.sidebar:
     cur = st.text_input("Currency symbol", "₹")
     fmt = st.radio("Date format in my files", ["Auto", "Day first (31/12/2026)", "Month first (12/31/2026)"])
     st.caption("Auto checks your dates. Choose a format only if results look wrong.")
-    with st.expander("Advanced planning settings"):
-        ca = st.slider("Service level, Class A (%)", 85, 99, 97) / 100; cb = st.slider("Service level, Class B (%)", 80, 99, 93) / 100
-        cc = st.slider("Service level, Class C (%)", 70, 95, 88) / 100; hp = st.number_input("Annual holding cost (%)", 5, 50, 20) / 100
-        pc = st.number_input("Cost per purchase order", 50, 5000, 500, 50)
-        lv = st.slider("Supplier delay allowance when little history (%)", 10, 60, 25) / 100
+    lvl = st.select_slider("How careful with stock?", ["Lean (save cash)", "Balanced", "Safe (avoid stockouts)"], value="Balanced",
+        help="Safe keeps more spare stock so you rarely run out, but uses more cash. Lean keeps less stock and accepts a little more risk.")
+    ca, cb, cc = {"Lean (save cash)": (.93, .88, .80), "Balanced": (.97, .93, .88), "Safe (avoid stockouts)": (.99, .97, .93)}[lvl]
+    with st.expander("Advanced (most users can leave these)"):
+        hp = st.number_input("Yearly cost of holding stock (%)", 5, 50, 20, help="Interest, space, damage and theft, as a % of stock value per year.") / 100
+        pc = st.number_input("Cost of placing one order", 50, 5000, 500, 50, help="Time, calls and transport for one purchase order.")
+        lv = st.slider("Usual supplier delay when we have little history (%)", 10, 60, 25, help="How late suppliers usually are, as a % of the promised lead time.") / 100
     st.link_button("Send feedback", FEEDBACK_URL, width="stretch")
 
 st.markdown("""<div class="hero"><div class="brand">OpsBench Stock Check</div><h1>See what to order, and where your cash is stuck.</h1>
@@ -261,25 +263,31 @@ if res is None:
     for n in meta["notes"]: st.warning(n)
     st.error("No usable dates found in the usage list. Check the Date column and the date format in the sidebar."); st.stop()
 st.markdown(f"<div class='strip'><b>Data check:</b> {len(res):,} items, {meta['days']} days of usage ({meta['a']} to {meta['b']}).</div>", unsafe_allow_html=True)
-for n in meta["notes"]: st.warning(n)
+for n in meta["notes"]:
+    if not (mode.startswith("Try") and ("no rows in the usage" in n or "no unit cost" in n)): st.warning(n)
 
+LABEL = {"Urgent Stockout Risk": "Running out", "Expedite Open PO": "Chase supplier", "Order This Week": "Order this week", "Overstocked (Cash Stuck)": "Too much stock",
+         "Dead / Non-Moving": "Not moving", "No usage found (check file)": "No usage found", "Healthy": "OK"}
+NICE = {'Item_Code': 'Item', 'Description': 'Name', 'Supplier_Name': 'Supplier', 'Priority_Class': 'Class', 'Stores_Physical_Stock': 'In stock', 'Open_Pending_Qty': 'On order',
+        'Days_Of_Stock': 'Days left', 'Reorder_Level': 'Reorder at', 'Recommended_Order_Qty': 'Order qty', 'Order_Cost_Est': 'Order cost', 'Locked_Cash': 'Cash tied up', 'Excess_Qty': 'Extra qty'}
+res["Status"] = res["Action_Status"].map(LABEL).fillna(res["Action_Status"])
 F = lambda v: f"{cur}{v:,.0f}"
 urg = int((res.Action_Status == "Urgent Stockout Risk").sum()); exp_ = int((res.Action_Status == "Expedite Open PO").sum()); wk = int((res.Action_Status == "Order This Week").sum())
 st.markdown(f"""<div class="kpi-grid"><div class="kpi red"><div class="kt">Needs action</div><div class="kv">{urg + wk + exp_} items</div><div class="kb">{urg} may run out, {wk} to order this week, {exp_} to chase</div></div>
 <div class="kpi amber"><div class="kt">Cash tied up</div><div class="kv">{F(res.Locked_Cash.sum())}</div><div class="kb">Dead and excess stock</div></div>
-<div class="kpi green"><div class="kt">Suggested orders</div><div class="kv">{F(res.Order_Cost_Est.sum())}</div><div class="kb">{int((res.Action_Status == 'Healthy').sum())} items are fine</div></div></div>""", unsafe_allow_html=True)
+<div class="kpi green"><div class="kt">Suggested orders</div><div class="kv">{F(res.Order_Cost_Est.sum())}</div><div class="kb">For the items that need ordering</div></div></div>""", unsafe_allow_html=True)
 
 t1, t2, t3, t4 = st.tabs(["1. What to order", "2. Cash tied up", "3. Supplier messages", "4. Charts and budget"])
 with t1:
-    sf = st.multiselect("Show", sorted(res.Action_Status.unique()), default=[s for s in ["Urgent Stockout Risk", "Order This Week", "Expedite Open PO"] if s in set(res.Action_Status)])
-    v = res[res.Action_Status.isin(sf)] if sf else res
-    cols = ['Item_Code', 'Description', 'Supplier_Name', 'Priority_Class', 'Action_Status', 'Stores_Physical_Stock', 'Open_Pending_Qty', 'Days_Of_Stock', 'Reorder_Level', 'Recommended_Order_Qty', 'Order_Cost_Est']
-    st.dataframe(v[cols].style.format({'Days_Of_Stock': '{:.0f}', 'Order_Cost_Est': lambda x: F(x), 'Stores_Physical_Stock': '{:,.0f}', 'Open_Pending_Qty': '{:,.0f}', 'Recommended_Order_Qty': '{:,.0f}'}), width="stretch", hide_index=True)
+    sf = st.multiselect("Show", sorted(res.Status.unique()), default=[x for x in ["Running out", "Order this week", "Chase supplier"] if x in set(res.Status)])
+    v = res[res.Status.isin(sf)] if sf else res
+    cols = ['Item_Code', 'Description', 'Supplier_Name', 'Status', 'Stores_Physical_Stock', 'Open_Pending_Qty', 'Days_Of_Stock', 'Reorder_Level', 'Recommended_Order_Qty', 'Order_Cost_Est']
+    st.dataframe(v[cols].rename(columns=NICE).style.format({'Days left': '{:.0f}', 'Order cost': lambda x: F(x), 'In stock': '{:,.0f}', 'On order': '{:,.0f}', 'Order qty': '{:,.0f}'}), width="stretch", hide_index=True)
     st.download_button("Download full report (Excel)", excel(res), "OpsBench_Stock_Report.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 with t2:
     d = res[res.Locked_Cash > 0].sort_values("Locked_Cash", ascending=False)
     if d.empty: st.success("No dead or excess stock found.")
-    else: st.dataframe(d[['Item_Code', 'Description', 'Category', 'Action_Status', 'Stores_Physical_Stock', 'Excess_Qty', 'Locked_Cash']].style.format({'Locked_Cash': lambda x: F(x), 'Stores_Physical_Stock': '{:,.0f}'}), width="stretch", hide_index=True)
+    else: st.dataframe(d[['Item_Code', 'Description', 'Category', 'Status', 'Stores_Physical_Stock', 'Excess_Qty', 'Locked_Cash']].rename(columns=NICE).style.format({'Cash tied up': lambda x: F(x), 'In stock': '{:,.0f}'}), width="stretch", hide_index=True)
     st.caption("Dead stock is only flagged when your usage file covers 90 days or more.")
 with t3:
     o = res[res.Recommended_Order_Qty > 0]
@@ -289,7 +297,7 @@ with t3:
         with st.expander(f"{sup}: {len(g)} item(s), about {F(g.Order_Cost_Est.sum())}"): st.code(msg, language="text")
 with t4:
     c1, c2 = st.columns(2)
-    sc = res.Action_Status.value_counts().reset_index(); sc.columns = ["Status", "Items"]
+    sc = res.Status.value_counts().reset_index(); sc.columns = ["Status", "Items"]
     c1.plotly_chart(px.bar(sc, x="Items", y="Status", orientation="h", title="Items by status", color_discrete_sequence=["#0B69A3"]).update_layout(height=320, plot_bgcolor="#fff", paper_bgcolor="#fff"), width="stretch")
     tc = res[res.Locked_Cash > 0].sort_values("Locked_Cash", ascending=False).head(8)
     if not tc.empty: c2.plotly_chart(px.bar(tc, x="Locked_Cash", y="Item_Code", orientation="h", title="Items tying up the most cash", color_discrete_sequence=["#B45309"]).update_layout(height=320, plot_bgcolor="#fff", paper_bgcolor="#fff", yaxis={"categoryorder": "total ascending"}), width="stretch")
@@ -298,4 +306,4 @@ with t4:
         st.markdown("#### Short of cash this week?")
         mx = max(10000, int(pcand.Order_Cost_Est.sum())); bud = st.slider("Budget for orders this week", 0, mx, mx // 2, 1000)
         pcand["Running_Total"] = pcand.Order_Cost_Est.cumsum(); pcand["Decision"] = np.where(pcand.Running_Total <= bud, "Order now", "Wait until next week")
-        st.dataframe(pcand[['Decision', 'Priority_Class', 'Item_Code', 'Description', 'Days_Of_Stock', 'Recommended_Order_Qty', 'Order_Cost_Est', 'Running_Total']].style.format({'Days_Of_Stock': '{:.0f}', 'Order_Cost_Est': lambda x: F(x), 'Running_Total': lambda x: F(x)}), width="stretch", hide_index=True)
+        st.dataframe(pcand[['Decision', 'Item_Code', 'Description', 'Days_Of_Stock', 'Recommended_Order_Qty', 'Order_Cost_Est', 'Running_Total']].rename(columns=NICE).style.format({'Days left': '{:.0f}', 'Order cost': lambda x: F(x), 'Running_Total': lambda x: F(x)}), width="stretch", hide_index=True)
