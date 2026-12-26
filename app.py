@@ -1,840 +1,301 @@
-import streamlit as st
-import pandas as pd
-import numpy as np
+import io, re
+import numpy as np, pandas as pd, plotly.express as px, streamlit as st
 from scipy.stats import norm
-import io
-import urllib.parse
-import plotly.express as px
 
-# --- PAGE CONFIG ---
-st.set_page_config(
-    page_title="OpsBench Stock Check",
-    layout="wide",
-    page_icon="🏭",
-    initial_sidebar_state="expanded",
-)
+st.set_page_config(page_title="OpsBench Stock Check", layout="wide", page_icon="🏭")
+FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSee7lV13AZ4594w2ZmzvB4mfUOMCOLPBbhQss-I37ng_gkksA/viewform?usp=sf_link"  # replace with your NEW form
 
-# --- CONFIG / LINKS ---
-FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSee7lV13AZ4594w2ZmzvB4mfUOMCOLPBbhQss-I37ng_gkksA/viewform?usp=sf_link"
-VALID_PRO_KEYS = {"OPSBENCH-PRO-2026", "UDUPI-FOUNDER", "MSME-PILOT"}
-FREE_SKU_LIMIT = 25
+st.markdown("""<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap');
+:root{--bg:#F4F6F9;--sf:#fff;--bd:#D9E2EC;--tx:#102A43;--mu:#486581;--pr:#0B69A3;--ph:#085485;--rd:#C81E1E;--am:#B45309;--gn:#047857}
+html,body,[class*="css"]{font-family:'IBM Plex Sans',sans-serif;color:var(--tx)}
+.stApp{background:var(--bg)} #MainMenu,footer{visibility:hidden} .block-container{max-width:1220px;padding-top:2rem}
+.hero{background:var(--sf);border:1px solid var(--bd);border-left:5px solid var(--pr);border-radius:10px;padding:22px 26px;margin-bottom:14px}
+.brand{font-family:'IBM Plex Mono',monospace;font-weight:600;font-size:12px;letter-spacing:.14em;color:var(--pr);text-transform:uppercase;margin-bottom:6px}
+.hero h1{font-size:clamp(24px,3.4vw,36px);line-height:1.18;font-weight:700;margin:0 0 8px;padding:0}
+.hero p{font-size:15.5px;color:var(--mu);margin:0 0 12px;max-width:720px}
+.steps span{display:inline-block;background:#EEF2F6;border:1px solid var(--bd);border-radius:6px;padding:5px 12px;margin:0 8px 6px 0;font-size:13px;font-weight:500}
+.steps b{font-family:'IBM Plex Mono',monospace;color:var(--pr);margin-right:5px}
+.strip{background:var(--sf);border:1px solid var(--bd);border-radius:6px;padding:10px 16px;font-size:13px;color:var(--mu);margin:8px 0 14px}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:16px}
+.kpi{background:var(--sf);border:1px solid var(--bd);border-top:4px solid var(--pr);border-radius:10px;padding:16px 20px}
+.kpi.red{border-top-color:var(--rd)}.kpi.amber{border-top-color:var(--am)}.kpi.green{border-top-color:var(--gn)}
+.kt{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--mu);margin-bottom:6px}
+.kv{font-family:'IBM Plex Mono',monospace;font-size:28px;font-weight:700;line-height:1.15}
+.kb{font-size:12px;color:var(--mu);margin-top:6px}
+div.stButton>button,div.stDownloadButton>button{background:var(--pr)!important;color:#fff!important;border:none!important;font-weight:600!important;border-radius:6px!important}
+div.stButton>button:hover,div.stDownloadButton>button:hover{background:var(--ph)!important}
+</style>""", unsafe_allow_html=True)
 
-# --- DESIGN TOKENS & CRISP LIGHT THEME ---
-st.markdown("""
-<style>
-    @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap');
-    :root {
-        --bg: #F4F6F9;
-        --surface: #FFFFFF;
-        --surface-2: #EEF2F6;
-        --border: #D9E2EC;
-        --text: #102A43;
-        --muted: #486581;
-        --primary: #0B69A3;
-        --primary-hover: #085485;
-        --danger: #C81E1E;
-        --danger-bg: #FDE8E8;
-        --warn: #B45309;
-        --warn-bg: #FEF3C7;
-        --ok: #047857;
-        --ok-bg: #D1FAE5;
-        --r-sm: 6px;
-        --r-md: 10px;
-    }
-
-    html, body, [class*="css"] { font-family: 'IBM Plex Sans', sans-serif; color: var(--text); }
-    .stApp { background-color: var(--bg); }
-    #MainMenu, footer { visibility: hidden; }
-    .block-container { max-width: 1220px; padding-top: 2.5rem; }
-
-    section[data-testid="stSidebar"] {
-        background-color: var(--surface) !important;
-        border-right: 1px solid var(--border);
-    }
-
-    /* Hero */
-    .hero {
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-left: 5px solid var(--primary);
-        border-radius: var(--r-md);
-        padding: 24px 28px;
-        margin-bottom: 16px;
-        box-shadow: 0 1px 3px rgba(16,42,67,0.06);
-    }
-    .brand {
-        font-family: 'IBM Plex Mono', monospace;
-        font-weight: 600;
-        font-size: 12px;
-        letter-spacing: 0.14em;
-        color: var(--primary);
-        text-transform: uppercase;
-        margin-bottom: 6px;
-    }
-    .hero h1 {
-        font-size: clamp(24px, 3.4vw, 36px);
-        line-height: 1.18;
-        font-weight: 700;
-        margin: 0 0 8px;
-        color: var(--text);
-    }
-    .hero p { font-size: 15.5px; color: var(--muted); margin: 0 0 14px; max-width: 720px; }
-    .steps { display: flex; gap: 10px; flex-wrap: wrap; }
-    .steps span {
-        background: var(--surface-2);
-        border: 1px solid var(--border);
-        border-radius: var(--r-sm);
-        padding: 5px 12px;
-        font-size: 13px;
-        font-weight: 500;
-        color: var(--text);
-    }
-    .steps b { font-family: 'IBM Plex Mono', monospace; color: var(--primary); margin-right: 5px; }
-
-    /* Trust & Sanity Strips */
-    .trust-strip {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 12px;
-        background: #ECFDF5;
-        border: 1px solid #A7F3D0;
-        border-radius: var(--r-md);
-        padding: 12px 18px;
-        margin-bottom: 16px;
-    }
-    .trust-item { font-size: 12.5px; color: #065F46; line-height: 1.4; }
-    .trust-item strong { display: block; font-size: 13px; color: #064E3B; }
-
-    .sanity-strip {
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-radius: var(--r-sm);
-        padding: 10px 16px;
-        font-size: 13px;
-        color: var(--muted);
-        margin-bottom: 16px;
-    }
-    .sanity-strip b { color: var(--text); }
-
-    /* KPI Cards */
-    .kpi-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 14px;
-        margin-bottom: 18px;
-    }
-    .kpi-card {
-        background: var(--surface);
-        border: 1px solid var(--border);
-        border-top: 4px solid var(--primary);
-        border-radius: var(--r-md);
-        padding: 18px 20px;
-        box-shadow: 0 1px 2px rgba(16,42,67,0.05);
-    }
-    .kpi-card.red { border-top-color: var(--danger); }
-    .kpi-card.amber { border-top-color: var(--warn); }
-    .kpi-card.green { border-top-color: var(--ok); }
-    .kpi-title {
-        font-size: 12px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
-        color: var(--muted);
-        margin-bottom: 6px;
-    }
-    .kpi-value {
-        font-family: 'IBM Plex Mono', monospace;
-        font-size: 28px;
-        font-weight: 700;
-        color: var(--text);
-        line-height: 1.15;
-    }
-    .kpi-badge {
-        display: inline-block;
-        margin-top: 8px;
-        font-size: 12px;
-        font-weight: 600;
-        padding: 3px 9px;
-        border-radius: 16px;
-    }
-    .badge-red { background: var(--danger-bg); color: var(--danger); }
-    .badge-amber { background: var(--warn-bg); color: var(--warn); }
-    .badge-green { background: var(--ok-bg); color: var(--ok); }
-
-    /* Promo / Referral Banner */
-    .pro-banner {
-        background: #EFF6FF;
-        border: 1px solid #BFDBFE;
-        border-radius: var(--r-md);
-        padding: 14px 18px;
-        margin: 12px 0;
-        font-size: 13.5px;
-        color: #1E3A8A;
-    }
-    .pro-banner b { color: #1E40AF; }
-
-    /* Buttons */
-    div.stButton > button, div.stDownloadButton > button {
-        background-color: var(--primary) !important;
-        color: #FFFFFF !important;
-        border: none !important;
-        font-weight: 600 !important;
-        border-radius: var(--r-sm) !important;
-    }
-    div.stButton > button:hover, div.stDownloadButton > button:hover {
-        background-color: var(--primary-hover) !important;
-    }
-    [data-testid="stLinkButton"] a {
-        background-color: var(--surface) !important;
-        color: var(--primary) !important;
-        border: 1px solid var(--primary) !important;
-        font-weight: 600 !important;
-        border-radius: var(--r-sm) !important;
-        text-decoration: none !important;
-    }
-    [data-testid="stLinkButton"] a:hover {
-        background-color: var(--primary) !important;
-        color: #FFFFFF !important;
-    }
-</style>
-""", unsafe_allow_html=True)
-
-# --- COLUMN SYNONYMS ---
-SYNONYMS = {
-    'Item_Code': ['item_code', 'item', 'item_no', 'item_number', 'sku', 'part_no', 'part_number', 'material', 'material_no', 'material_code', 'part_code'],
-    'Description': ['description', 'desc', 'item_description', 'material_description', 'name', 'item_name', 'product_name', 'particulars'],
-    'Category': ['category', 'cat', 'item_category', 'type', 'group', 'material_group', 'sub_category'],
-    'Stores_Physical_Stock': ['stores_physical_stock', 'physical_stock', 'stock', 'current_stock', 'qty_on_hand', 'on_hand', 'inventory', 'balance_qty', 'closing_stock', 'closing_qty', 'closing_balance'],
-    'Unit_Cost': ['unit_cost', 'cost', 'unit_price', 'price', 'rate', 'cost_per_unit', 'standard_cost', 'purchase_price', 'mrp'],
-    'Supplier_Name': ['supplier', 'supplier_name', 'vendor', 'vendor_name', 'party_name'],
-    'Supplier_MOQ': ['supplier_moq', 'moq', 'min_order_qty', 'minimum_order_qty', 'order_qty_min'],
-    'Pack_Size': ['pack_size', 'pack', 'lot_size', 'order_multiple', 'batch_size', 'packing_qty'],
-    'Default_Lead_Days': ['default_lead_days', 'lead_days', 'lead_time', 'default_lead_time', 'lt_days', 'delivery_lead_time'],
-    'Date': ['date', 'issue_date', 'transaction_date', 'txn_date', 'posted_date', 'doc_date', 'voucher_date'],
-    'Qty_Issued': ['qty_issued', 'issued_qty', 'quantity', 'qty', 'consumption', 'usage', 'issued_quantity'],
-    'PO_Date': ['po_date', 'order_date', 'purchasing_date', 'creation_date', 'po_creation_date'],
-    'GRN_Date': ['grn_date', 'receipt_date', 'received_date', 'delivery_date', 'gr_date', 'gate_entry_date'],
-    'Open_Pending_Qty': ['open_pending_qty', 'pending_qty', 'open_qty', 'qty_on_order', 'in_transit_qty', 'open_po_qty', 'balance_po_qty']
+SYN = {
+ 'Item_Code': ['item_code','item','item_no','item_number','sku','lineitem_sku','part_no','part_number','material','material_no','material_code','part_code','product_code'],
+ 'Description': ['description','desc','item_description','material_description','name','item_name','product_name','particulars','title'],
+ 'Category': ['category','cat','item_category','type','group','material_group','sub_category'],
+ 'Stores_Physical_Stock': ['stores_physical_stock','physical_stock','stock','current_stock','qty_on_hand','on_hand','inventory','balance_qty','closing_stock','closing_qty','closing_balance','available','quantity_on_hand'],
+ 'Unit_Cost': ['unit_cost','cost','unit_price','price','rate','cost_per_unit','standard_cost','purchase_price','cost_price'],
+ 'Supplier_Name': ['supplier','supplier_name','vendor','vendor_name','party_name'],
+ 'Supplier_MOQ': ['supplier_moq','moq','min_order_qty','minimum_order_qty'],
+ 'Pack_Size': ['pack_size','pack','lot_size','order_multiple','batch_size','packing_qty'],
+ 'Default_Lead_Days': ['default_lead_days','lead_days','lead_time','default_lead_time','lt_days','delivery_lead_time'],
+ 'Date': ['date','issue_date','transaction_date','txn_date','posted_date','doc_date','voucher_date','order_date','created_at','purchase_date'],
+ 'Qty_Issued': ['qty_issued','issued_qty','quantity','qty','consumption','usage','issued_quantity','lineitem_quantity','quantity_purchased','units_sold'],
+ 'PO_Date': ['po_date','order_date','purchasing_date','creation_date','po_creation_date'],
+ 'GRN_Date': ['grn_date','receipt_date','received_date','delivery_date','gr_date','gate_entry_date'],
+ 'Open_Pending_Qty': ['open_pending_qty','pending_qty','open_qty','qty_on_order','in_transit_qty','open_po_qty','balance_po_qty'],
 }
-TAX_WORDS = ('gst', 'cgst', 'sgst', 'igst', 'tax', 'vat', 'hsn')
+TAX = ('gst','cgst','sgst','igst','tax','vat','hsn')
+def _c(x): return re.sub(r"[\s\-]+", "_", str(x).strip().lower())
 
-def _clean(c):
-    return str(c).strip().lower().replace(" ", "_").replace("-", "_")
-
-def auto_detect_mapping(df, expected_cols):
-    mapping, used = {}, set()
-    cols = [c for c in df.columns if not any(w in _clean(c) for w in TAX_WORDS)]
-    for expected in expected_cols:
-        syns = SYNONYMS.get(expected, [expected.lower()])
-        for c in cols:
-            if c not in used and _clean(c) in syns:
-                mapping[expected] = c
-                used.add(c)
-                break
-    for expected in expected_cols:
-        if expected in mapping:
-            continue
-        syns = SYNONYMS.get(expected, [expected.lower()])
-        for c in cols:
-            if c not in used and any(len(syn) >= 4 and syn in _clean(c) for syn in syns):
-                mapping[expected] = c
-                used.add(c)
-                break
-    return mapping
-
-def render_mapping(df, required_cols, optional_cols, label, key_prefix):
-    cols = list(df.columns)
-    all_expected = required_cols + optional_cols
-    detected = auto_detect_mapping(df, all_expected)
-    PLACEHOLDER = "-- not in file (use default) --"
-    mapping = {}
-
-    st.markdown(f"**{label}** *({len(df)} rows, {len(cols)} columns)*")
-    c1, c2 = st.columns(2)
-    for idx, expected in enumerate(all_expected):
-        target_col = c1 if idx % 2 == 0 else c2
-        options = [PLACEHOLDER] + cols
-        default_idx = options.index(detected[expected]) if expected in detected else 0
-        tag = " *(required)*" if expected in required_cols else " *(optional)*"
-        choice = target_col.selectbox(
-            f"{expected}{tag}", options, index=default_idx, key=f"{key_prefix}_{expected}"
-        )
-        if choice != PLACEHOLDER:
-            mapping[expected] = choice
-
-    missing_req = [c for c in required_cols if c not in mapping]
-    if missing_req:
-        st.error(f"Please map required field(s) in {label}: {', '.join(missing_req)}")
-        return None
-    if len(mapping.values()) != len(set(mapping.values())):
-        st.error(f"One column in {label} is mapped to two fields. Please pick unique columns.")
-        return None
-    return df.rename(columns={v: k for k, v in mapping.items()})
-
-def load_sample_datasets():
-    m = pd.DataFrame([
-        # 1. Urgent Stockout Risk (physical stock <= safety buffer, no open PO)
-        {"Item_Code": "SMC-001", "Description": "Tinplate Sheet 0.22mm", "Category": "Raw Material", "Supplier_Name": "Coastal Metals Ltd", "Stores_Physical_Stock": 5, "Unit_Cost": 1200.5, "Supplier_MOQ": 50, "Pack_Size": 5, "Default_Lead_Days": 21},
-        # 2. Order This Week (above safety buffer, but below Reorder Level)
-        {"Item_Code": "SMC-002", "Description": "Food-Grade Lacquer Drum", "Category": "Raw Material", "Supplier_Name": "Apex Coatings", "Stores_Physical_Stock": 18, "Unit_Cost": 950.0, "Supplier_MOQ": 20, "Pack_Size": 5, "Default_Lead_Days": 14},
-        # 3. Expedite Open PO (low stock, but 5,000 units already in transit)
-        {"Item_Code": "FST-101", "Description": "Aluminium Rivet 4mm", "Category": "Fasteners", "Supplier_Name": "Coastal Metals Ltd", "Stores_Physical_Stock": 50, "Unit_Cost": 1.5, "Supplier_MOQ": 5000, "Pack_Size": 1000, "Default_Lead_Days": 12},
-        # 4. Healthy (enough stock to cover lead time + buffer, not overstocked)
-        {"Item_Code": "BRG-201", "Description": "Ball Bearing 6204-2RS", "Category": "Spares", "Supplier_Name": "Sri Ganesh Hardware", "Stores_Physical_Stock": 28, "Unit_Cost": 145.0, "Supplier_MOQ": 10, "Pack_Size": 5, "Default_Lead_Days": 7},
-        # 5. Healthy (with open PO keeping supply smooth)
-        {"Item_Code": "PKG-301", "Description": "Corrugated Box 40x40x40", "Category": "Packaging", "Supplier_Name": "Karavali Packaging", "Stores_Physical_Stock": 650, "Unit_Cost": 32.0, "Supplier_MOQ": 500, "Pack_Size": 100, "Default_Lead_Days": 5},
-        # 6. Overstocked / Cash Stuck (way more stock than 30+ days cover)
-        {"Item_Code": "FST-102", "Description": "SS Hex Bolt M8 (Overstocked)", "Category": "Fasteners", "Supplier_Name": "Sri Ganesh Hardware", "Stores_Physical_Stock": 15000, "Unit_Cost": 2.5, "Supplier_MOQ": 5000, "Pack_Size": 1000, "Default_Lead_Days": 10},
-        # 7. Dead / Non-Moving (zero usage in the entire period)
-        {"Item_Code": "OBS-901", "Description": "Legacy Printed Carton (Old)", "Category": "Packaging", "Supplier_Name": "Karavali Packaging", "Stores_Physical_Stock": 3200, "Unit_Cost": 45.0, "Supplier_MOQ": 500, "Pack_Size": 100, "Default_Lead_Days": 7},
-        # 8. Edge Case: Missing Unit Cost (proves Data Sanity Strip catches 0/blank cost)
-        {"Item_Code": "MSC-404", "Description": "Masking Tape 2-inch (No Cost)", "Category": "Consumables", "Supplier_Name": "Sri Ganesh Hardware", "Stores_Physical_Stock": 40, "Unit_Cost": 0.0, "Supplier_MOQ": 20, "Pack_Size": 10, "Default_Lead_Days": 5},
-    ])
-    i = pd.DataFrame([
-        {"Item_Code": "SMC-001", "Date": "2026-10-01", "Qty_Issued": 12},
-        {"Item_Code": "SMC-001", "Date": "2026-10-15", "Qty_Issued": 14},
-        {"Item_Code": "SMC-001", "Date": "2026-10-28", "Qty_Issued": 10},
-        {"Item_Code": "SMC-002", "Date": "2026-10-05", "Qty_Issued": 10},
-        {"Item_Code": "SMC-002", "Date": "2026-10-16", "Qty_Issued": 8},
-        {"Item_Code": "SMC-002", "Date": "2026-10-24", "Qty_Issued": 9},
-        {"Item_Code": "FST-101", "Date": "2026-10-06", "Qty_Issued": 500},
-        {"Item_Code": "FST-101", "Date": "2026-10-18", "Qty_Issued": 450},
-        {"Item_Code": "BRG-201", "Date": "2026-10-02", "Qty_Issued": 12},
-        {"Item_Code": "BRG-201", "Date": "2026-10-20", "Qty_Issued": 10},
-        {"Item_Code": "PKG-301", "Date": "2026-10-03", "Qty_Issued": 350},
-        {"Item_Code": "PKG-301", "Date": "2026-10-22", "Qty_Issued": 400},
-        {"Item_Code": "FST-102", "Date": "2026-10-04", "Qty_Issued": 500},
-        {"Item_Code": "MSC-404", "Date": "2026-10-10", "Qty_Issued": 15},
-    ])
-    p = pd.DataFrame([
-        {"Item_Code": "SMC-001", "PO_Date": "2026-09-01", "GRN_Date": "2026-09-24", "Open_Pending_Qty": 0},
-        {"Item_Code": "SMC-001", "PO_Date": "2026-10-01", "GRN_Date": "2026-10-19", "Open_Pending_Qty": 0},
-        {"Item_Code": "PKG-301", "PO_Date": "2026-10-15", "GRN_Date": None, "Open_Pending_Qty": 500},
-        {"Item_Code": "FST-101", "PO_Date": "2026-10-12", "GRN_Date": None, "Open_Pending_Qty": 5000},
-    ])
-    return m, i, p
-
-def build_blank_template_bytes():
-    m, i, p = load_sample_datasets()
-    buf = io.BytesIO()
-    with pd.ExcelWriter(buf, engine='xlsxwriter') as writer:
-        m.to_excel(writer, sheet_name='1_Item_Master', index=False)
-        i.to_excel(writer, sheet_name='2_Usage_List', index=False)
-        p.to_excel(writer, sheet_name='3_PO_GRN_Optional', index=False)
-    return buf.getvalue()
-
-def _parse_dates(series):
-    s = series.astype(str).str.strip()
-    iso = s.str.match(r'^\d{4}-\d{1,2}-\d{1,2}')
-    out = pd.Series(pd.NaT, index=series.index, dtype='datetime64[ns]')
-    out[iso] = pd.to_datetime(s[iso], format='ISO8601', errors='coerce')
-    out[~iso] = pd.to_datetime(s[~iso], format='mixed', dayfirst=True, errors='coerce')
+def auto_detect(df, expected):
+    cols = [c for c in df.columns if not any(w in _c(c) for w in TAX)]
+    out, used = {}, set()
+    for exact in (True, False):
+        for e in expected:
+            if e in out: continue
+            for c in cols:
+                if c in used: continue
+                k = _c(c)
+                if (exact and k in SYN[e]) or (not exact and any(len(s) >= 4 and s in k for s in SYN[e])):
+                    out[e] = c; used.add(c); break
     return out
 
-def _round_up_pack(qty, moq, pack):
-    if qty <= 0:
-        return 0
-    base = max(qty, moq)
-    return int(np.ceil(base / pack) * pack)
+def map_columns(df, req, opt, label, key):
+    det = auto_detect(df, req + opt); PH = "-- not in file --"; chosen = {}
+    st.markdown(f"**{label}** ({len(df):,} rows)")
+    c1, c2 = st.columns(2)
+    for i, e in enumerate(req + opt):
+        opts = [PH] + list(df.columns)
+        ch = (c1 if i % 2 == 0 else c2).selectbox(f"{e} ({'required' if e in req else 'optional'})", opts,
+                index=opts.index(det[e]) if e in det else 0, key=f"{key}_{e}")
+        if ch != PH: chosen[e] = ch
+    miss = [r for r in req if r not in chosen]
+    if miss: return None, f"{label}: please choose a column for {', '.join(miss)}."
+    if len(set(chosen.values())) != len(chosen): return None, f"{label}: one column is used for two fields."
+    return df.rename(columns={v: k for k, v in chosen.items()})[list(chosen)], None
 
-# --- FAST VECTORIZED ENGINE ---
-def calculate_inventory_metrics(df_master, df_issues, df_po, csl_map, h_cost_pct, po_cost):
-    m = df_master.copy()
-    if 'Description' not in m.columns:
-        m['Description'] = m['Item_Code']
-    if 'Category' not in m.columns:
-        m['Category'] = 'General'
-    if 'Supplier_Name' not in m.columns:
-        m['Supplier_Name'] = 'Unassigned Supplier'
-    if 'Unit_Cost' not in m.columns:
-        m['Unit_Cost'] = 0.0
-    if 'Supplier_MOQ' not in m.columns:
-        m['Supplier_MOQ'] = 1.0
-    if 'Pack_Size' not in m.columns:
-        m['Pack_Size'] = 1.0
-    if 'Default_Lead_Days' not in m.columns:
-        m['Default_Lead_Days'] = 7.0
+def to_num(s, name, notes):
+    t = s.astype(str).str.replace(",", "", regex=False)
+    v = pd.to_numeric(t.str.extract(r"(-?\d+\.?\d*)")[0], errors="coerce")
+    bad = int((v.isna() & s.notna() & (t.str.strip() != "")).sum())
+    if bad: notes.append(f"{bad} unreadable value(s) in {name} were treated as 0.")
+    return v
 
-    m['Item_Code'] = m['Item_Code'].astype(str).str.strip()
-    m['Description'] = m['Description'].fillna(m['Item_Code']).astype(str)
-    m['Category'] = m['Category'].fillna('General').astype(str)
-    m['Supplier_Name'] = m['Supplier_Name'].fillna('Unassigned Supplier').astype(str)
-    m['Stores_Physical_Stock'] = pd.to_numeric(m['Stores_Physical_Stock'], errors='coerce').fillna(0).clip(lower=0)
-    m['Unit_Cost'] = pd.to_numeric(m['Unit_Cost'], errors='coerce').fillna(0).clip(lower=0)
-    m['Supplier_MOQ'] = pd.to_numeric(m['Supplier_MOQ'], errors='coerce').fillna(1).clip(lower=1)
-    m['Pack_Size'] = pd.to_numeric(m['Pack_Size'], errors='coerce').fillna(1).replace(0, 1).clip(lower=1)
-    m['Default_Lead_Days'] = pd.to_numeric(m['Default_Lead_Days'], errors='coerce').fillna(7).clip(lower=1)
+def code(s): return s.astype(str).str.strip().str.upper().str.replace(r"\.0$", "", regex=True)
 
-    iss = df_issues.copy()
-    iss['Item_Code'] = iss['Item_Code'].astype(str).str.strip()
-    iss['Date'] = _parse_dates(iss['Date'])
-    iss['Qty_Issued'] = pd.to_numeric(iss['Qty_Issued'], errors='coerce').fillna(0).clip(lower=0)
-    iss = iss.dropna(subset=['Date'])
+def parse_dates(s, fmt, notes, name):
+    s = s.astype(str).str.strip()
+    s = s.mask(s.str.contains(":"), s.str.replace(r"\s?(Z|[+-]\d{2}:?\d{2})$", "", regex=True))
+    iso = s.str.match(r"^\d{4}-\d{1,2}-\d{1,2}")
+    out = pd.Series(pd.NaT, index=s.index, dtype="datetime64[ns]")
+    if iso.any(): out[iso] = pd.to_datetime(s[iso], format="ISO8601", errors="coerce")
+    r = s[~iso]
+    if len(r):
+        dayfirst = fmt != "Month first (12/31/2026)"
+        if fmt == "Auto":
+            p = r.str.extract(r"^(\d{1,2})[/\-.](\d{1,2})[/\-.]\d{2,4}")
+            a, b = pd.to_numeric(p[0], errors="coerce"), pd.to_numeric(p[1], errors="coerce")
+            dayfirst = not ((b > 12).any() and not (a > 12).any())
+            if not ((a > 12).any() or (b > 12).any()) and a.notna().any():
+                notes.append(f"{name}: dates like 03/04/2026 are ambiguous. Assumed day first. Change it in the sidebar if wrong.")
+        out[~iso] = pd.to_datetime(r, format="mixed", dayfirst=dayfirst, errors="coerce")
+    return out.dt.normalize()
 
-    if iss.empty:
-        return pd.DataFrame(), {"days": 0, "min_date": None, "max_date": None}
+@st.cache_data(show_spinner=False)
+def run_engine(m, iss, po, csl, h_pct, po_cost, lt_var, fmt):
+    notes = []
+    m = m.copy(); m["Item_Code"] = code(m["Item_Code"]); m = m[~m["Item_Code"].isin(["", "NAN"])]
+    for c, d in [("Description", None), ("Category", "General"), ("Supplier_Name", "Unassigned"), ("Unit_Cost", 0), ("Supplier_MOQ", 1), ("Pack_Size", 1), ("Default_Lead_Days", 14)]:
+        if c not in m: m[c] = m["Item_Code"] if d is None else d
+    for c in ["Stores_Physical_Stock", "Unit_Cost", "Supplier_MOQ", "Pack_Size", "Default_Lead_Days"]: m[c] = to_num(m[c], c, notes)
+    neg = int((m["Stores_Physical_Stock"] < 0).sum())
+    if neg: notes.append(f"{neg} item(s) have negative stock. Treated as 0. Fix these in your books.")
+    m["Stores_Physical_Stock"] = m["Stores_Physical_Stock"].fillna(0).clip(lower=0)
+    m["Unit_Cost"] = m["Unit_Cost"].fillna(0).clip(lower=0)
+    m["Supplier_MOQ"] = m["Supplier_MOQ"].fillna(1).clip(lower=1)
+    m["Pack_Size"] = m["Pack_Size"].fillna(1).clip(lower=1)
+    m["Default_Lead_Days"] = m["Default_Lead_Days"].fillna(14).clip(lower=1)
+    dup = int(m.duplicated("Item_Code").sum())
+    if dup:
+        notes.append(f"{dup} duplicate item code row(s) were combined (stock added up).")
+        m = m.groupby("Item_Code", as_index=False).agg(Description=("Description", "first"), Category=("Category", "first"), Supplier_Name=("Supplier_Name", "first"),
+            Stores_Physical_Stock=("Stores_Physical_Stock", "sum"), Unit_Cost=("Unit_Cost", "mean"), Supplier_MOQ=("Supplier_MOQ", "max"),
+            Pack_Size=("Pack_Size", "max"), Default_Lead_Days=("Default_Lead_Days", "max"))
+    i = iss.copy(); i["Item_Code"] = code(i["Item_Code"]); i["Date"] = parse_dates(i["Date"], fmt, notes, "Usage file")
+    i["Qty"] = to_num(i["Qty_Issued"], "Qty_Issued", notes).fillna(0).clip(lower=0)
+    nb = int(i["Date"].isna().sum())
+    if nb: notes.append(f"{nb} usage row(s) had unreadable dates and were skipped.")
+    i = i.dropna(subset=["Date"])
+    if i.empty: return None, {"notes": notes}
+    gmin, gmax = i["Date"].min(), i["Date"].max(); gdays = (gmax - gmin).days + 1
+    dly = i.groupby(["Item_Code", "Date"], as_index=False)["Qty"].sum(); dly["sq"] = dly["Qty"] ** 2
+    g = dly.groupby("Item_Code").agg(S1=("Qty", "sum"), S2=("sq", "sum"), first=("Date", "min"), nd=("Date", "nunique")).reset_index()
+    g["n"] = np.where(g["nd"] >= 3, (gmax - g["first"]).dt.days + 1, gdays)
+    g["mu_D"] = g["S1"] / g["n"]; g["sigma_D"] = np.sqrt(np.maximum(0, (g["S2"] - g["n"] * g["mu_D"] ** 2) / np.maximum(g["n"] - 1, 1)))
+    lt = pd.DataFrame({"Item_Code": pd.Series(dtype=str), "hm": pd.Series(dtype=float), "hs": pd.Series(dtype=float), "cnt": pd.Series(dtype=float)}); oq = pd.DataFrame({"Item_Code": pd.Series(dtype=str), "Open_Pending_Qty": pd.Series(dtype=float)})
+    if po is not None and len(po):
+        p = po.copy(); p["Item_Code"] = code(p["Item_Code"])
+        p["PO_Date"] = parse_dates(p["PO_Date"], fmt, notes, "PO file") if "PO_Date" in p else pd.NaT
+        p["GRN_Date"] = parse_dates(p["GRN_Date"], fmt, notes, "PO file") if "GRN_Date" in p else pd.NaT
+        p["Open"] = to_num(p["Open_Pending_Qty"], "Open_Pending_Qty", notes).fillna(0).clip(lower=0) if "Open_Pending_Qty" in p else 0
+        old = (p["Open"] > 0) & ((gmax - p["PO_Date"]).dt.days > 90)
+        if old.sum(): notes.append(f"{int(old.sum())} open PO line(s) older than 90 days were ignored as probably never closed.")
+        p.loc[old, "Open"] = 0
+        c = p[p["PO_Date"].notna() & p["GRN_Date"].notna()].copy(); c["LT"] = (c["GRN_Date"] - c["PO_Date"]).dt.days
+        badlt = int((c["LT"] < 0).sum())
+        if badlt: notes.append(f"{badlt} PO line(s) had delivery before order date and were ignored.")
+        lt = c[c["LT"] >= 0].groupby("Item_Code")["LT"].agg(hm="mean", hs="std", cnt="count").reset_index()
+        oq = p.groupby("Item_Code", as_index=False)["Open"].sum().rename(columns={"Open": "Open_Pending_Qty"})
+    df = m.merge(g[["Item_Code", "mu_D", "sigma_D"]], on="Item_Code", how="left").merge(lt, on="Item_Code", how="left").merge(oq, on="Item_Code", how="left")
+    df["In_Usage"] = df["mu_D"].notna(); df[["mu_D", "sigma_D", "Open_Pending_Qty"]] = df[["mu_D", "sigma_D", "Open_Pending_Qty"]].fillna(0)
+    df["mu_L"] = df["hm"].fillna(df["Default_Lead_Days"]); df["sigma_L"] = np.where(df["cnt"].fillna(0) > 1, df["hs"].fillna(0), df["mu_L"] * lt_var)
+    df["Annual_Spend"] = df["mu_D"] * 365 * df["Unit_Cost"]
+    basis = df["Annual_Spend"] if df["Annual_Spend"].sum() > 0 else df["mu_D"]
+    df = df.assign(_b=basis).sort_values("_b", ascending=False); tot = df["_b"].sum()
+    before = (df["_b"].cumsum() - df["_b"]) / tot if tot > 0 else pd.Series(1.0, index=df.index)
+    df["Priority_Class"] = np.where(before < 0.7, "A", np.where(before < 0.9, "B", "C"))
+    df["Z"] = df["Priority_Class"].map(csl).apply(lambda x: norm.ppf(min(max(x, .5), .999)))
+    df["Safety_Buffer"] = np.ceil(df["Z"] * np.sqrt(df["mu_L"] * df["sigma_D"] ** 2 + df["mu_D"] ** 2 * df["sigma_L"] ** 2)).fillna(0).astype(int)
+    df["Reorder_Level"] = np.ceil(df["mu_D"] * df["mu_L"] + df["Safety_Buffer"]).astype(int)
+    hold = h_pct * df["Unit_Cost"]
+    df["Raw_EOQ"] = np.where((hold > 0) & (df["mu_D"] > 0), np.sqrt(2 * po_cost * df["mu_D"] * 365 / hold.replace(0, np.nan)), df["Supplier_MOQ"])
+    df["Raw_EOQ"] = df["Raw_EOQ"].fillna(df["Supplier_MOQ"])
+    df["Effective_Stock"] = df["Stores_Physical_Stock"] + df["Open_Pending_Qty"]
+    df["Days_Of_Stock"] = np.where(df["mu_D"] > 0, df["Stores_Physical_Stock"] / df["mu_D"].replace(0, np.nan), 999.0)
+    df["Stock_Value"] = df["Stores_Physical_Stock"] * df["Unit_Cost"]
+    df["Excess_Qty"] = np.maximum(0, df["Stores_Physical_Stock"] - (df["Reorder_Level"] + np.ceil(df["mu_D"] * 30))).astype(int)
 
-    min_date, max_date = iss['Date'].min(), iss['Date'].max()
-    total_days = max(1, (max_date - min_date).days + 1)
+    def status(r):
+        if r.mu_D == 0:
+            if r.Stores_Physical_Stock <= 0: return "Healthy"
+            return "Dead / Non-Moving" if gdays >= 90 else "No usage found (check file)"
+        if r.Stores_Physical_Stock <= r.Safety_Buffer or r.Days_Of_Stock < r.mu_L:
+            return "Urgent Stockout Risk" if r.Open_Pending_Qty == 0 else "Expedite Open PO"
+        if r.Effective_Stock <= r.Reorder_Level: return "Order This Week"
+        return "Overstocked (Cash Stuck)" if r.Excess_Qty > 0 else "Healthy"
+    df["Action_Status"] = df.apply(status, axis=1)
+    df["Locked_Cash"] = np.where(df["Action_Status"] == "Dead / Non-Moving", df["Stock_Value"],
+                        np.where(df["Action_Status"] == "Overstocked (Cash Stuck)", df["Excess_Qty"] * df["Unit_Cost"], 0.0))
+    need = df["Action_Status"].isin(["Urgent Stockout Risk", "Order This Week"])
+    q = np.maximum(df["Reorder_Level"] - df["Effective_Stock"], df["Raw_EOQ"])
+    q = np.maximum(q, df["Supplier_MOQ"])
+    df["Recommended_Order_Qty"] = np.where(need, (np.ceil(q / df["Pack_Size"]) * df["Pack_Size"]), 0).astype(int)
+    df["Order_Cost_Est"] = df["Recommended_Order_Qty"] * df["Unit_Cost"]
+    if gdays < 60: notes.insert(0, f"Only {gdays} days of usage history. Treat the numbers as rough. 3+ months works much better.")
+    ni = int((~df["In_Usage"]).sum())
+    if ni: notes.append(f"{ni} item(s) in your stock list have no rows in the usage file. Check the item codes match.")
+    mc = int((df["Unit_Cost"] == 0).sum())
+    if mc: notes.append(f"{mc} item(s) have no unit cost, so money figures exclude them.")
+    return df.drop(columns=["_b", "Z"]), {"days": gdays, "a": gmin.strftime("%d %b %Y"), "b": gmax.strftime("%d %b %Y"), "notes": notes}
 
-    daily = iss.groupby(['Item_Code', 'Date'], as_index=False)['Qty_Issued'].sum()
-    pivot = daily.pivot(index='Item_Code', columns='Date', values='Qty_Issued').fillna(0)
-    all_dates = pd.date_range(min_date, max_date)
-    pivot = pivot.reindex(columns=all_dates, fill_value=0)
+def sample():
+    rng = np.random.default_rng(7)
+    rows = [("SMC-001","Tinplate Sheet 0.22mm","Raw Material","Coastal Metals",5,1200.5,50,5,21),("SMC-002","Food-Grade Lacquer Drum","Raw Material","Apex Coatings",18,950,20,5,14),
+            ("FST-101","Aluminium Rivet 4mm","Fasteners","Coastal Metals",50,1.5,5000,1000,12),("BRG-201","Ball Bearing 6204-2RS","Spares","Sri Ganesh Hardware",28,145,10,5,7),
+            ("PKG-301","Corrugated Box 40x40x40","Packaging","Karavali Packaging",650,32,500,100,5),("FST-102","SS Hex Bolt M8","Fasteners","Sri Ganesh Hardware",15000,2.5,5000,1000,10),
+            ("OBS-901","Legacy Printed Carton","Packaging","Karavali Packaging",3200,45,500,100,7),("MSC-404","Masking Tape 2-inch","Consumables","Sri Ganesh Hardware",40,0,20,10,5)]
+    m = pd.DataFrame(rows, columns=["Item_Code","Description","Category","Supplier_Name","Stores_Physical_Stock","Unit_Cost","Supplier_MOQ","Pack_Size","Default_Lead_Days"])
+    plan = {"SMC-001":(7,12),"SMC-002":(8,9),"FST-101":(2,80),"BRG-201":(9,11),"PKG-301":(2,55),"FST-102":(3,75),"MSC-404":(10,15)}
+    iss = [(k, d.strftime("%Y-%m-%d"), max(1, int(q * rng.uniform(.8, 1.2)))) for k, (ev, q) in plan.items() for d in pd.date_range("2026-09-01", "2026-12-15", freq=f"{ev}D")]
+    p = pd.DataFrame([("SMC-001","2026-09-01","2026-09-24",0),("SMC-001","2026-10-05","2026-10-26",0),("PKG-301","2026-12-05",None,500),("FST-101","2026-12-01",None,5000)], columns=["Item_Code","PO_Date","GRN_Date","Open_Pending_Qty"])
+    return m, pd.DataFrame(iss, columns=["Item_Code","Date","Qty_Issued"]), p
 
-    demand_stats = pd.DataFrame({
-        'Item_Code': pivot.index,
-        'Total_Issued': pivot.sum(axis=1).values,
-        'mu_D': pivot.mean(axis=1).values,
-        'sigma_D': pivot.std(axis=1, ddof=1).fillna(0).values if total_days > 1 else 0.0,
-    })
+def excel(df):
+    b = io.BytesIO()
+    with pd.ExcelWriter(b, engine="xlsxwriter") as w:
+        df.to_excel(w, sheet_name="Full_Action_Plan", index=False)
+        df[df["Recommended_Order_Qty"] > 0][["Item_Code","Description","Supplier_Name","Action_Status","Stores_Physical_Stock","Days_Of_Stock","Recommended_Order_Qty","Order_Cost_Est"]].to_excel(w, sheet_name="Orders_To_Place", index=False)
+        df[df["Locked_Cash"] > 0].sort_values("Locked_Cash", ascending=False)[["Item_Code","Description","Action_Status","Stores_Physical_Stock","Excess_Qty","Locked_Cash"]].to_excel(w, sheet_name="Cash_Tied_Up", index=False)
+    return b.getvalue()
 
-    if df_po is not None and not df_po.empty:
-        po = df_po.copy()
-        po['Item_Code'] = po['Item_Code'].astype(str).str.strip()
-        po['PO_Date'] = _parse_dates(po['PO_Date']) if 'PO_Date' in po.columns else pd.NaT
-        po['GRN_Date'] = _parse_dates(po['GRN_Date']) if 'GRN_Date' in po.columns else pd.NaT
-        po['Open_Pending_Qty'] = pd.to_numeric(po['Open_Pending_Qty'], errors='coerce').fillna(0) if 'Open_Pending_Qty' in po.columns else 0
-
-        comp = po[po['PO_Date'].notna() & po['GRN_Date'].notna()].copy()
-        comp['LT'] = (comp['GRN_Date'] - comp['PO_Date']).dt.days.clip(lower=0)
-        lt_agg = comp.groupby('Item_Code')['LT'].agg(['mean', 'std', 'count']).reset_index()
-        lt_agg.columns = ['Item_Code', 'hist_mu_L', 'hist_sigma_L', 'po_count']
-        lt_agg['hist_sigma_L'] = lt_agg['hist_sigma_L'].fillna(0)
-
-        open_po = po.groupby('Item_Code', as_index=False)['Open_Pending_Qty'].sum()
-    else:
-        lt_agg = pd.DataFrame(columns=['Item_Code', 'hist_mu_L', 'hist_sigma_L', 'po_count'])
-        open_po = pd.DataFrame(columns=['Item_Code', 'Open_Pending_Qty'])
-
-    df = m.merge(demand_stats, on='Item_Code', how='left')
-    df = df.merge(lt_agg, on='Item_Code', how='left')
-    df = df.merge(open_po, on='Item_Code', how='left')
-
-    df[['Total_Issued', 'mu_D', 'sigma_D', 'Open_Pending_Qty']] = df[['Total_Issued', 'mu_D', 'sigma_D', 'Open_Pending_Qty']].fillna(0)
-    df['mu_L'] = df['hist_mu_L'].fillna(df['Default_Lead_Days'])
-    df['sigma_L'] = np.where(df['po_count'].fillna(0) > 1, df['hist_sigma_L'].fillna(0), df['mu_L'] * 0.15)
-
-    df['Annual_Demand'] = df['mu_D'] * 365.0
-    df['Annual_Spend'] = df['Annual_Demand'] * df['Unit_Cost']
-    df = df.sort_values('Annual_Spend', ascending=False).reset_index(drop=True)
-    tot_spend = df['Annual_Spend'].sum()
-    df['Cum_Pct'] = (df['Annual_Spend'].cumsum() / tot_spend) if tot_spend > 0 else 1.0
-    df['Priority_Class'] = np.where(df['Cum_Pct'] <= 0.70, 'A', np.where(df['Cum_Pct'] <= 0.90, 'B', 'C'))
-
-    df['Target_CSL'] = df['Priority_Class'].map(csl_map).fillna(0.95)
-    df['Z_Score'] = df['Target_CSL'].apply(lambda x: norm.ppf(min(max(x, 0.50), 0.999)))
-
-    df['Safety_Buffer'] = np.ceil(
-        df['Z_Score'] * np.sqrt(df['mu_L'] * (df['sigma_D'] ** 2) + (df['mu_D'] ** 2) * (df['sigma_L'] ** 2))
-    ).fillna(0).astype(int)
-    df['Reorder_Level'] = np.ceil(df['mu_D'] * df['mu_L'] + df['Safety_Buffer']).astype(int)
-
-    holding_rs = h_cost_pct * df['Unit_Cost']
-    df['Raw_EOQ'] = np.where(
-        (holding_rs > 0) & (df['Annual_Demand'] > 0),
-        np.sqrt((2.0 * po_cost * df['Annual_Demand']) / holding_rs),
-        df['Supplier_MOQ']
-    )
-
-    df['Effective_Stock'] = df['Stores_Physical_Stock'] + df['Open_Pending_Qty']
-    df['Days_Of_Stock'] = np.where(df['mu_D'] > 0, df['Stores_Physical_Stock'] / df['mu_D'], 999.0)
-    df['Stock_Value'] = df['Stores_Physical_Stock'] * df['Unit_Cost']
-
-    target_max = df['Reorder_Level'] + np.ceil(df['mu_D'] * 30.0)
-    df['Excess_Qty'] = np.maximum(0, df['Stores_Physical_Stock'] - target_max).astype(int)
-    df['Locked_Cash'] = np.where(df['mu_D'] == 0, df['Stock_Value'], df['Excess_Qty'] * df['Unit_Cost'])
-
-    def _classify(r):
-        if r['mu_D'] == 0 and r['Stores_Physical_Stock'] > 0:
-            return "Dead / Non-Moving"
-        if r['Stores_Physical_Stock'] <= r['Safety_Buffer'] and r['mu_D'] > 0:
-            return "Urgent Stockout Risk" if r['Open_Pending_Qty'] == 0 else "Expedite Open PO"
-        if r['Effective_Stock'] <= r['Reorder_Level'] and r['mu_D'] > 0:
-            return "Order This Week"
-        if r['Excess_Qty'] > 0:
-            return "Overstocked (Cash Stuck)"
-        return "Healthy"
-
-    df['Action_Status'] = df.apply(_classify, axis=1)
-
-    df['Recommended_Order_Qty'] = [
-        _round_up_pack(max(r['Reorder_Level'] - r['Effective_Stock'], r['Raw_EOQ']), r['Supplier_MOQ'], r['Pack_Size'])
-        if r['Action_Status'] in ("Urgent Stockout Risk", "Order This Week") else 0
-        for _, r in df.iterrows()
-    ]
-    df['Order_Cost_Est'] = df['Recommended_Order_Qty'] * df['Unit_Cost']
-
-    meta = {
-        "days": total_days,
-        "min_date": min_date.strftime("%d %b %Y"),
-        "max_date": max_date.strftime("%d %b %Y"),
-        "missing_cost": int((df['Unit_Cost'] == 0).sum()),
-        "single_po_items": int((df['po_count'].fillna(0) <= 1).sum()),
-    }
-    return df, meta
-
-def build_excel_report(df, is_pro):
-    buf = io.BytesIO()
-    with pd.ExcelWriter(buf, engine='xlsxwriter') as writer:
-        export_df = df if is_pro else df.head(FREE_SKU_LIMIT)
-        export_df.to_excel(writer, sheet_name='Full_Action_Plan', index=False)
-        reorders = export_df[export_df['Recommended_Order_Qty'] > 0]
-        if not reorders.empty:
-            reorders[['Item_Code', 'Description', 'Supplier_Name', 'Action_Status', 'Stores_Physical_Stock', 'Days_Of_Stock', 'Recommended_Order_Qty', 'Order_Cost_Est']].to_excel(
-                writer, sheet_name='PO_To_Release', index=False
-            )
-        dead = export_df[export_df['Action_Status'].isin(['Dead / Non-Moving', 'Overstocked (Cash Stuck)'])].sort_values('Locked_Cash', ascending=False)
-        if not dead.empty:
-            dead[['Item_Code', 'Description', 'Category', 'Stores_Physical_Stock', 'Excess_Qty', 'Locked_Cash', 'Days_Of_Stock']].to_excel(
-                writer, sheet_name='Cash_Recovery_DeadStock', index=False
-            )
-    return buf.getvalue()
-
-# --- SIDEBAR ---
+# ---------------- UI ----------------
 with st.sidebar:
-    st.markdown("### Plan & Access")
-    license_key = st.text_input("Pro License Key (optional)", type="password", placeholder="e.g. OPSBENCH-PRO-2026")
-    is_pro = license_key.strip().upper() in VALID_PRO_KEYS
+    st.markdown("### Settings")
+    cur = st.text_input("Currency symbol", "₹")
+    fmt = st.radio("Date format in my files", ["Auto", "Day first (31/12/2026)", "Month first (12/31/2026)"])
+    st.caption("Auto checks your dates. Choose a format only if results look wrong.")
+    with st.expander("Advanced planning settings"):
+        ca = st.slider("Service level, Class A (%)", 85, 99, 97) / 100; cb = st.slider("Service level, Class B (%)", 80, 99, 93) / 100
+        cc = st.slider("Service level, Class C (%)", 70, 95, 88) / 100; hp = st.number_input("Annual holding cost (%)", 5, 50, 20) / 100
+        pc = st.number_input("Cost per purchase order", 50, 5000, 500, 50)
+        lv = st.slider("Supplier delay allowance when little history (%)", 10, 60, 25) / 100
+    st.link_button("Send feedback", FEEDBACK_URL, width="stretch")
 
-    if is_pro:
-        st.success("PRO ACTIVE — Unlimited SKUs & Exports Unlocked")
-    else:
-        st.info(f"FREE TIER — Showing Top {FREE_SKU_LIMIT} SKUs. Try key `OPSBENCH-PRO-2026` to preview Pro.")
+st.markdown("""<div class="hero"><div class="brand">OpsBench Stock Check</div><h1>See what to order, and where your cash is stuck.</h1>
+<p>Upload your stock list and your usage (issues or sales) list. The app shows what to order this week and which stock is tied up.</p>
+<div class="steps"><span><b>1</b>Upload stock + usage</span><span><b>2</b>Check the action list</span><span><b>3</b>Download the report</span></div></div>""", unsafe_allow_html=True)
+st.caption("Files are processed in the app server's memory during your session and are not saved by this app. For sensitive data, rename item codes and suppliers first.")
 
-    st.divider()
-    st.markdown("### Planning Assumptions")
-    csl_a = st.slider("Service Level — Class A (%)", 85, 99, 97) / 100.0
-    csl_b = st.slider("Service Level — Class B (%)", 80, 99, 93) / 100.0
-    csl_c = st.slider("Service Level — Class C (%)", 70, 95, 88) / 100.0
-    h_cost_pct = st.number_input("Annual Holding Cost (%)", min_value=5, max_value=50, value=20) / 100.0
-    po_cost = st.number_input("Cost per PO (₹)", min_value=50, max_value=5000, value=500, step=50)
-
-    st.divider()
-    st.markdown("### Referral Bonus")
-    st.caption("Share OpsBench with another factory owner. When they join Pro, **you both get 2 months free.**")
-    st.link_button("Claim Referral / Request Pro", FEEDBACK_URL, use_container_width=True)
-
-# --- HERO SECTION ---
-st.markdown("""
-<div class="hero">
-    <div class="brand">OpsBench Stock Check • Free Diagnostic</div>
-    <h1>Stop Stockouts & Free Up Cash Stuck in Your Godown</h1>
-    <p>Upload your Tally, Zoho, or Excel stock exports. In under 60 seconds, see what to order this week, which vendor POs to chase, and where your working capital is locked.</p>
-    <div class="steps">
-        <span><b>1</b> Upload Stock & Usage</span>
-        <span><b>2</b> Check Stockout & Dead Stock</span>
-        <span><b>3</b> Copy WhatsApp PO Drafts</span>
-    </div>
-</div>
-
-<div class="trust-strip">
-    <div class="trust-item"><strong>100% Private (In-Memory)</strong>Files are processed in RAM and wiped immediately when you close the tab.</div>
-    <div class="trust-item"><strong>Zero ERP Migration</strong>Keep using TallyPrime, Busy, Zoho, or Excel as you do today.</div>
-    <div class="trust-item"><strong>Works With Messy Columns</strong>Optional fields auto-default — no tedious template cleanup required.</div>
-</div>
-""", unsafe_allow_html=True)
-
-# --- DATA SOURCE SELECTION ---
-col_mode, col_tpl = st.columns([3, 1])
-with col_mode:
-    mode = st.radio(
-        "Choose data source:",
-        ["Try Instant Sample Factory Data", "Upload My Excel / CSV Files"],
-        horizontal=True,
-    )
-with col_tpl:
-    st.download_button(
-        "Download Sample Excel",
-        data=build_blank_template_bytes(),
-        file_name="OpsBench_Template.xlsx",
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        use_container_width=True,
-    )
-
-df_master = df_issues = df_po = None
-
-def _read_file(f):
-    return pd.read_csv(f) if f.name.lower().endswith(".csv") else pd.read_excel(f)
-
-if mode == "Try Instant Sample Factory Data":
-    df_master, df_issues, df_po = load_sample_datasets()
+mode = st.radio("Data source", ["Try sample factory data", "Upload my Excel / CSV files"], horizontal=True)
+rm = ri = rp = None
+rd = lambda f: pd.read_csv(f) if f.name.lower().endswith(".csv") else pd.read_excel(f)
+if mode.startswith("Try"):
+    dm, di, dp = sample()
 else:
-    upload_style = st.radio(
-        "How is your data organized?",
-        ["Single Excel Workbook (1 file with multiple sheets)", "Separate Files (2–3 CSV / Excel exports)"],
-        horizontal=True,
-    )
-
-    if upload_style.startswith("Single Excel"):
-        wb = st.file_uploader("Upload 1 Excel Workbook (.xlsx / .xls)", type=["xlsx", "xls"])
-        if wb:
-            xl = pd.ExcelFile(wb)
-            sheets = xl.sheet_names
-            if len(sheets) < 2:
-                st.error("Your workbook needs at least 2 sheets: one for Item Stock and one for Usage/Consumption.")
-                st.stop()
-
-            st.caption(f"Detected {len(sheets)} sheet(s): {', '.join(sheets)}")
-            s1, s2, s3 = st.columns(3)
-            sh_m = s1.selectbox("Item Stock Sheet", sheets, index=0)
-            sh_i = s2.selectbox("Consumption / Usage Sheet", sheets, index=1 if len(sheets) > 1 else 0)
-            po_opts = ["-- None / Skip --"] + sheets
-            sh_p = s3.selectbox("PO / GRN Sheet (Optional)", po_opts, index=3 if len(sheets) > 2 else 0)
-
-            raw_m = xl.parse(sh_m)
-            raw_i = xl.parse(sh_i)
-            raw_p = xl.parse(sh_p) if sh_p != "-- None / Skip --" else None
-
-            with st.expander("Verify Auto-Detected Columns (Optional fields auto-default)", expanded=False):
-                df_master = render_mapping(
-                    raw_m,
-                    required_cols=['Item_Code', 'Stores_Physical_Stock'],
-                    optional_cols=['Description', 'Category', 'Supplier_Name', 'Unit_Cost', 'Supplier_MOQ', 'Pack_Size', 'Default_Lead_Days'],
-                    label=f"Sheet: {sh_m}",
-                    key_prefix="wb_m",
-                )
-                df_issues = render_mapping(
-                    raw_i,
-                    required_cols=['Item_Code', 'Date', 'Qty_Issued'],
-                    optional_cols=[],
-                    label=f"Sheet: {sh_i}",
-                    key_prefix="wb_i",
-                )
-                if raw_p is not None:
-                    df_po = render_mapping(
-                        raw_p,
-                        required_cols=['Item_Code'],
-                        optional_cols=['PO_Date', 'GRN_Date', 'Open_Pending_Qty'],
-                        label=f"Sheet: {sh_p}",
-                        key_prefix="wb_p",
-                    )
-        else:
-            st.info("Upload your single multi-sheet Excel file (or use the **Download Sample Excel** button above as a starting point).")
-            st.stop()
-    else:
+    with st.expander("How do I get these files?"):
+        st.markdown("- **Stock list:** item code and stock in hand (optional: name, cost, supplier, minimum order, pack size, lead days).\n- **Usage list:** one row per issue or sale: item code, date, quantity. From Tally or Zoho this is the item-wise issue/stock register; from Shopify or Amazon it is the orders export.\n- **Purchase orders (optional):** item code, PO date, delivery date, quantity still pending.\n- Save old `.xls` files as `.xlsx` first.")
+    style = st.radio("Layout", ["Separate files", "One Excel workbook with several sheets"], horizontal=True)
+    if style.startswith("Separate"):
         u1, u2, u3 = st.columns(3)
-        f_master = u1.file_uploader("1. Item Stock Sheet (Required)", type=["csv", "xlsx"])
-        f_issues = u2.file_uploader("2. Consumption / Issue Sheet (Required)", type=["csv", "xlsx"])
-        f_po = u3.file_uploader("3. PO / GRN Register (Optional)", type=["csv", "xlsx"])
-
-        if f_master and f_issues:
-            raw_m = _read_file(f_master)
-            raw_i = _read_file(f_issues)
-            raw_p = _read_file(f_po) if f_po else None
-
-            with st.expander("Verify Auto-Detected Columns (Optional fields auto-default)", expanded=False):
-                df_master = render_mapping(
-                    raw_m,
-                    required_cols=['Item_Code', 'Stores_Physical_Stock'],
-                    optional_cols=['Description', 'Category', 'Supplier_Name', 'Unit_Cost', 'Supplier_MOQ', 'Pack_Size', 'Default_Lead_Days'],
-                    label="Item Stock Sheet",
-                    key_prefix="m",
-                )
-                df_issues = render_mapping(
-                    raw_i,
-                    required_cols=['Item_Code', 'Date', 'Qty_Issued'],
-                    optional_cols=[],
-                    label="Consumption / Issue Sheet",
-                    key_prefix="i",
-                )
-                if raw_p is not None:
-                    df_po = render_mapping(
-                        raw_p,
-                        required_cols=['Item_Code'],
-                        optional_cols=['PO_Date', 'GRN_Date', 'Open_Pending_Qty'],
-                        label="PO / GRN Register",
-                        key_prefix="p",
-                    )
-        else:
-            st.info("Upload **Item Stock** and **Consumption/Issue** sheets above—or switch to **Sample Factory Data** to explore right away.")
-            st.stop()
-
-if df_master is None or df_issues is None:
-    st.stop()
-
-# --- RUN CALCULATION ---
-csl_map = {'A': csl_a, 'B': csl_b, 'C': csl_c}
-res, meta = calculate_inventory_metrics(df_master, df_issues, df_po, csl_map, h_cost_pct, po_cost)
-
-if res.empty:
-    st.warning("No valid consumption dates found. Please check the Date column in your Usage file.")
-    st.stop()
-
-# --- DATA SANITY STRIP ---
-st.markdown(f"""
-<div class="sanity-strip">
-    <b>Data Check:</b> Analyzed <b>{len(res):,} SKUs</b> across <b>{meta['days']} days</b> ({meta['min_date']} – {meta['max_date']})
-    &nbsp;|&nbsp; Missing Unit Cost: <b>{meta['missing_cost']} items</b>
-    &nbsp;|&nbsp; Items with ≤1 historical PO (using 15% buffer): <b>{meta['single_po_items']}</b>
-</div>
-""", unsafe_allow_html=True)
-
-# --- KPI CARDS ---
-urgent_cnt = int((res['Action_Status'] == 'Urgent Stockout Risk').sum())
-order_cnt = int((res['Action_Status'] == 'Order This Week').sum())
-expedite_cnt = int((res['Action_Status'] == 'Expedite Open PO').sum())
-po_value_total = float(res['Order_Cost_Est'].sum())
-locked_cash_total = float(res['Locked_Cash'].sum())
-healthy_cnt = int((res['Action_Status'] == 'Healthy').sum())
-
-action_total = urgent_cnt + order_cnt
-action_label = "SKU" if action_total == 1 else "SKUs"
-healthy_label = "SKU" if healthy_cnt == 1 else "SKUs"
-
-st.markdown(f"""
-<div class="kpi-grid">
-    <div class="kpi-card red">
-        <div class="kpi-title">Urgent / Action Needed</div>
-        <div class="kpi-value">{action_total} {action_label}</div>
-        <span class="kpi-badge badge-red">{urgent_cnt} stockout risk • {expedite_cnt} chase PO</span>
-    </div>
-    <div class="kpi-card amber">
-        <div class="kpi-title">Cash Stuck in Godown</div>
-        <div class="kpi-value">₹{locked_cash_total:,.0f}</div>
-        <span class="kpi-badge badge-amber">Dead & overstocked items</span>
-    </div>
-    <div class="kpi-card green">
-        <div class="kpi-title">Weekly PO Spend Needed</div>
-        <div class="kpi-value">₹{po_value_total:,.0f}</div>
-        <span class="kpi-badge badge-green">{healthy_cnt} {healthy_label} healthy</span>
-    </div>
-</div>
-""", unsafe_allow_html=True)
-
-hidden_skus = max(0, len(res) - FREE_SKU_LIMIT) if not is_pro else 0
-display_df = res if is_pro else res.head(FREE_SKU_LIMIT)
-
-if hidden_skus > 0:
-    st.markdown(f"""
-    <div class="pro-banner">
-        <b>Free Tier Preview:</b> Showing top <b>{FREE_SKU_LIMIT} of {len(res)} SKUs</b> by annual spend.
-        Enter license key <b>OPSBENCH-PRO-2026</b> in the sidebar to preview all Pro features (Unlimited SKUs, WhatsApp Vendor PO drafts, Dead-Stock Recovery & Full Excel export).
-    </div>
-    """, unsafe_allow_html=True)
-
-# --- TABS ---
-tab1, tab2, tab3, tab4 = st.tabs([
-    "1. Action Plan (Order Today)",
-    "2. Cash Recovery (Dead Stock)",
-    "3. WhatsApp Vendor Orders",
-    "4. Visual Charts & Budget Cap",
-])
-
-with tab1:
-    st.subheader("What to Order or Expedite")
-    status_filter = st.multiselect(
-        "Filter by status:",
-        ["Urgent Stockout Risk", "Order This Week", "Expedite Open PO", "Dead / Non-Moving", "Overstocked (Cash Stuck)", "Healthy"],
-        default=["Urgent Stockout Risk", "Order This Week", "Expedite Open PO"],
-    )
-    filtered = display_df[display_df['Action_Status'].isin(status_filter)] if status_filter else display_df
-    cols_show = ['Item_Code', 'Description', 'Supplier_Name', 'Priority_Class', 'Action_Status', 'Stores_Physical_Stock', 'Open_Pending_Qty', 'Days_Of_Stock', 'Reorder_Level', 'Recommended_Order_Qty', 'Order_Cost_Est']
-    st.dataframe(
-        filtered[cols_show].style.format({
-            'Days_Of_Stock': '{:.1f}',
-            'Order_Cost_Est': '₹{:,.0f}',
-            'Stores_Physical_Stock': '{:,.0f}',
-            'Open_Pending_Qty': '{:,.0f}',
-            'Recommended_Order_Qty': '{:,.0f}',
-        }),
-        use_container_width=True,
-        hide_index=True,
-    )
-
-    st.download_button(
-        "Download Action Plan (Excel)" if is_pro else f"Download Top {FREE_SKU_LIMIT} Preview (Excel)",
-        data=build_excel_report(res, is_pro),
-        file_name="OpsBench_Stock_Action_Plan.xlsx",
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    )
-
-with tab2:
-    st.subheader("Slow-Moving & Non-Moving (Locked Cash)")
-    if not is_pro:
-        st.warning("PRO feature: Enter `OPSBENCH-PRO-2026` in the sidebar to unlock the full Dead-Stock Cash Recovery report.")
-    dead_df = display_df[display_df['Locked_Cash'] > 0].sort_values('Locked_Cash', ascending=False)
-    if dead_df.empty:
-        st.success("No major dead or overstocked items found in the current view.")
+        f1 = u1.file_uploader("1. Stock list (required)", type=["csv", "xlsx"]); f2 = u2.file_uploader("2. Usage list (required)", type=["csv", "xlsx"]); f3 = u3.file_uploader("3. Purchase orders (optional)", type=["csv", "xlsx"])
+        if not (f1 and f2): st.info("Upload the stock list and the usage list, or try the sample data."); st.stop()
+        rm, ri, rp = rd(f1), rd(f2), (rd(f3) if f3 else None)
     else:
-        st.dataframe(
-            dead_df[['Item_Code', 'Description', 'Category', 'Action_Status', 'Stores_Physical_Stock', 'Excess_Qty', 'Days_Of_Stock', 'Locked_Cash']].style.format({
-                'Days_Of_Stock': '{:.0f}',
-                'Locked_Cash': '₹{:,.0f}',
-            }),
-            use_container_width=True,
-            hide_index=True,
-        )
+        wb = st.file_uploader("Excel workbook", type=["xlsx"])
+        if not wb: st.info("Upload a workbook, or try the sample data."); st.stop()
+        xl = pd.ExcelFile(wb); sh = xl.sheet_names
+        s1, s2, s3 = st.columns(3); a = s1.selectbox("Stock sheet", sh); b = s2.selectbox("Usage sheet", sh, index=min(1, len(sh) - 1)); c = s3.selectbox("PO sheet (optional)", ["-- none --"] + sh)
+        rm, ri, rp = xl.parse(a), xl.parse(b), (xl.parse(c) if c != "-- none --" else None)
+    R = [['Item_Code', 'Stores_Physical_Stock'], ['Item_Code', 'Date', 'Qty_Issued']]
+    open_it = any(x not in auto_detect(d, r) for d, r in [(rm, R[0]), (ri, R[1])] for x in r)
+    with st.expander("Check columns (open this if something looks wrong)", expanded=open_it):
+        dm, e1 = map_columns(rm, R[0], ['Description', 'Category', 'Supplier_Name', 'Unit_Cost', 'Supplier_MOQ', 'Pack_Size', 'Default_Lead_Days'], "Stock list", "m")
+        di, e2 = map_columns(ri, R[1], [], "Usage list", "i")
+        dp, e3 = (map_columns(rp, ['Item_Code'], ['PO_Date', 'GRN_Date', 'Open_Pending_Qty'], "Purchase orders", "p") if rp is not None else (None, None))
+    errs = [e for e in (e1, e2, e3) if e]
+    if errs:
+        for e in errs: st.error(e)
+        st.stop()
 
-with tab3:
-    st.subheader("Ready-to-Send Vendor WhatsApp Drafts")
-    if not is_pro:
-        st.warning("PRO feature: Enter `OPSBENCH-PRO-2026` in the sidebar to copy vendor-wise WhatsApp reorder messages.")
-    else:
-        po_df = res[res['Recommended_Order_Qty'] > 0]
-        if po_df.empty:
-            st.success("No new POs needed this week.")
-        else:
-            for supplier, grp in po_df.groupby('Supplier_Name'):
-                lines = [f"Hello {supplier}, please confirm price & earliest delivery for:"]
-                for _, r in grp.iterrows():
-                    lines.append(f"- {r['Item_Code']} ({r['Description']}): {int(r['Recommended_Order_Qty'])} units")
-                lines.append("Thank you.")
-                msg = "\n".join(lines)
-                wa_url = f"https://wa.me/?text={urllib.parse.quote(msg)}"
-                with st.expander(f"{supplier} — {len(grp)} item(s) | Est. ₹{grp['Order_Cost_Est'].sum():,.0f}"):
-                    st.code(msg, language="text")
-                    st.link_button(f"Open in WhatsApp ({supplier})", wa_url)
+res, meta = run_engine(dm, di, dp, {"A": ca, "B": cb, "C": cc}, hp, pc, lv, fmt)
+if res is None:
+    for n in meta["notes"]: st.warning(n)
+    st.error("No usable dates found in the usage list. Check the Date column and the date format in the sidebar."); st.stop()
+st.markdown(f"<div class='strip'><b>Data check:</b> {len(res):,} items, {meta['days']} days of usage ({meta['a']} to {meta['b']}).</div>", unsafe_allow_html=True)
+for n in meta["notes"]: st.warning(n)
 
-with tab4:
-    st.subheader("Stock Health & Weekly Budget Cap Simulator")
-    c_left, c_right = st.columns(2)
+F = lambda v: f"{cur}{v:,.0f}"
+urg = int((res.Action_Status == "Urgent Stockout Risk").sum()); exp_ = int((res.Action_Status == "Expedite Open PO").sum()); wk = int((res.Action_Status == "Order This Week").sum())
+st.markdown(f"""<div class="kpi-grid"><div class="kpi red"><div class="kt">Needs action</div><div class="kv">{urg + wk + exp_} items</div><div class="kb">{urg} may run out, {wk} to order this week, {exp_} to chase</div></div>
+<div class="kpi amber"><div class="kt">Cash tied up</div><div class="kv">{F(res.Locked_Cash.sum())}</div><div class="kb">Dead and excess stock</div></div>
+<div class="kpi green"><div class="kt">Suggested orders</div><div class="kv">{F(res.Order_Cost_Est.sum())}</div><div class="kb">{int((res.Action_Status == 'Healthy').sum())} items are fine</div></div></div>""", unsafe_allow_html=True)
 
-    with c_left:
-        status_counts = res['Action_Status'].value_counts().reset_index()
-        status_counts.columns = ['Status', 'SKUs']
-        fig_bar = px.bar(
-            status_counts, x='SKUs', y='Status', orientation='h',
-            color='Status',
-            color_discrete_map={
-                'Urgent Stockout Risk': '#C81E1E',
-                'Expedite Open PO': '#DC2626',
-                'Order This Week': '#0B69A3',
-                'Overstocked (Cash Stuck)': '#B45309',
-                'Dead / Non-Moving': '#92400E',
-                'Healthy': '#047857',
-            },
-            title="SKU Health Breakdown",
-        )
-        fig_bar.update_layout(showlegend=False, plot_bgcolor='#FFFFFF', paper_bgcolor='#FFFFFF', height=340, margin=dict(l=10, r=10, t=40, b=10))
-        st.plotly_chart(fig_bar, use_container_width=True)
-
-    with c_right:
-        top_cash = res[res['Locked_Cash'] > 0].sort_values('Locked_Cash', ascending=False).head(8)
-        if not top_cash.empty:
-            fig_cash = px.bar(
-                top_cash, x='Locked_Cash', y='Item_Code', orientation='h',
-                title="Top Items Locking Up Cash (₹)",
-                color_discrete_sequence=['#B45309'],
-            )
-            fig_cash.update_layout(plot_bgcolor='#FFFFFF', paper_bgcolor='#FFFFFF', height=340, margin=dict(l=10, r=10, t=40, b=10), yaxis={'categoryorder': 'total ascending'})
-            st.plotly_chart(fig_cash, use_container_width=True)
-
-    st.divider()
-    st.markdown("#### Weekly Budget Cap Simulator")
-    st.caption("Tight on cash this week? Enter your available purchase budget to see which urgent SKUs to order first.")
-    po_candidates = res[res['Recommended_Order_Qty'] > 0].sort_values(['Priority_Class', 'Days_Of_Stock']).copy()
-    if not po_candidates.empty:
-        max_b = max(10000, int(po_candidates['Order_Cost_Est'].sum()))
-        budget = st.slider("Available Weekly PO Budget (₹)", min_value=0, max_value=max_b, value=min(max_b, max_b // 2), step=5000)
-        po_candidates['Cum_Spend'] = po_candidates['Order_Cost_Est'].cumsum()
-        po_candidates['Fits_Budget'] = np.where(po_candidates['Cum_Spend'] <= budget, 'Order Now', 'Defer to Next Week')
-        st.dataframe(
-            po_candidates[['Fits_Budget', 'Priority_Class', 'Item_Code', 'Description', 'Days_Of_Stock', 'Recommended_Order_Qty', 'Order_Cost_Est', 'Cum_Spend']].style.format({
-                'Days_Of_Stock': '{:.1f}',
-                'Order_Cost_Est': '₹{:,.0f}',
-                'Cum_Spend': '₹{:,.0f}',
-            }),
-            use_container_width=True,
-            hide_index=True,
-        )
+t1, t2, t3, t4 = st.tabs(["1. What to order", "2. Cash tied up", "3. Supplier messages", "4. Charts and budget"])
+with t1:
+    sf = st.multiselect("Show", sorted(res.Action_Status.unique()), default=[s for s in ["Urgent Stockout Risk", "Order This Week", "Expedite Open PO"] if s in set(res.Action_Status)])
+    v = res[res.Action_Status.isin(sf)] if sf else res
+    cols = ['Item_Code', 'Description', 'Supplier_Name', 'Priority_Class', 'Action_Status', 'Stores_Physical_Stock', 'Open_Pending_Qty', 'Days_Of_Stock', 'Reorder_Level', 'Recommended_Order_Qty', 'Order_Cost_Est']
+    st.dataframe(v[cols].style.format({'Days_Of_Stock': '{:.0f}', 'Order_Cost_Est': lambda x: F(x), 'Stores_Physical_Stock': '{:,.0f}', 'Open_Pending_Qty': '{:,.0f}', 'Recommended_Order_Qty': '{:,.0f}'}), width="stretch", hide_index=True)
+    st.download_button("Download full report (Excel)", excel(res), "OpsBench_Stock_Report.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+with t2:
+    d = res[res.Locked_Cash > 0].sort_values("Locked_Cash", ascending=False)
+    if d.empty: st.success("No dead or excess stock found.")
+    else: st.dataframe(d[['Item_Code', 'Description', 'Category', 'Action_Status', 'Stores_Physical_Stock', 'Excess_Qty', 'Locked_Cash']].style.format({'Locked_Cash': lambda x: F(x), 'Stores_Physical_Stock': '{:,.0f}'}), width="stretch", hide_index=True)
+    st.caption("Dead stock is only flagged when your usage file covers 90 days or more.")
+with t3:
+    o = res[res.Recommended_Order_Qty > 0]
+    if o.empty: st.success("No orders needed right now.")
+    for sup, g in o.groupby("Supplier_Name"):
+        msg = f"Hello {sup}, please confirm price and earliest delivery for:\n" + "\n".join(f"- {r.Item_Code} ({r.Description}): {int(r.Recommended_Order_Qty)}" for r in g.itertuples()) + "\nThank you."
+        with st.expander(f"{sup}: {len(g)} item(s), about {F(g.Order_Cost_Est.sum())}"): st.code(msg, language="text")
+with t4:
+    c1, c2 = st.columns(2)
+    sc = res.Action_Status.value_counts().reset_index(); sc.columns = ["Status", "Items"]
+    c1.plotly_chart(px.bar(sc, x="Items", y="Status", orientation="h", title="Items by status", color_discrete_sequence=["#0B69A3"]).update_layout(height=320, plot_bgcolor="#fff", paper_bgcolor="#fff"), width="stretch")
+    tc = res[res.Locked_Cash > 0].sort_values("Locked_Cash", ascending=False).head(8)
+    if not tc.empty: c2.plotly_chart(px.bar(tc, x="Locked_Cash", y="Item_Code", orientation="h", title="Items tying up the most cash", color_discrete_sequence=["#B45309"]).update_layout(height=320, plot_bgcolor="#fff", paper_bgcolor="#fff", yaxis={"categoryorder": "total ascending"}), width="stretch")
+    pcand = res[res.Recommended_Order_Qty > 0].sort_values(["Priority_Class", "Days_Of_Stock"]).copy()
+    if not pcand.empty:
+        st.markdown("#### Short of cash this week?")
+        mx = max(10000, int(pcand.Order_Cost_Est.sum())); bud = st.slider("Budget for orders this week", 0, mx, mx // 2, 1000)
+        pcand["Running_Total"] = pcand.Order_Cost_Est.cumsum(); pcand["Decision"] = np.where(pcand.Running_Total <= bud, "Order now", "Wait until next week")
+        st.dataframe(pcand[['Decision', 'Priority_Class', 'Item_Code', 'Description', 'Days_Of_Stock', 'Recommended_Order_Qty', 'Order_Cost_Est', 'Running_Total']].style.format({'Days_Of_Stock': '{:.0f}', 'Order_Cost_Est': lambda x: F(x), 'Running_Total': lambda x: F(x)}), width="stretch", hide_index=True)
