@@ -40,8 +40,8 @@ SYN = {
  'Date': ['date','issue_date','transaction_date','txn_date','posted_date','doc_date','voucher_date','order_date','created_at','purchase_date'],
  'Qty_Issued': ['qty_issued','issued_qty','quantity','qty','consumption','usage','issued_quantity','lineitem_quantity','quantity_purchased','units_sold'],
  'PO_Date': ['po_date','order_date','purchasing_date','creation_date','po_creation_date'],
- 'GRN_Date': ['grn_date','receipt_date','received_date','delivery_date','gr_date','gate_entry_date'],
- 'Open_Pending_Qty': ['open_pending_qty','pending_qty','open_qty','qty_on_order','in_transit_qty','open_po_qty','balance_po_qty'],
+ 'GRN_Date': ['grn_date','receipt_date','received_date','received_on','received','receipt','delivered_on','delivery_date','gr_date','gate_entry_date'],
+ 'Open_Pending_Qty': ['open_pending_qty','pending','balance_qty_po','pending_qty','open_qty','qty_on_order','in_transit_qty','open_po_qty','balance_po_qty'],
 }
 TAX = ('gst','cgst','sgst','igst','tax','vat','hsn')
 def _c(x): return re.sub(r"[\s\-]+", "_", str(x).strip().lower())
@@ -80,6 +80,14 @@ def to_num(s, name, notes):
     if bad: notes.append(f"{bad} unreadable value(s) in {name} were treated as 0.")
     return v
 
+def fix_header(df):
+    if sum(str(c).startswith("Unnamed") for c in df.columns) < max(1, len(df.columns) // 2): return df
+    for i in range(min(15, len(df))):
+        row = df.iloc[i]
+        if row.notna().sum() >= max(2, len(df.columns) // 2):
+            out = df.iloc[i + 1:].copy(); out.columns = [str(x).strip() for x in row]; return out.dropna(how="all").reset_index(drop=True)
+    return df
+
 def code(s): return s.astype(str).str.strip().str.upper().str.replace(r"\.0$", "", regex=True)
 
 def parse_dates(s, fmt, notes, name):
@@ -104,6 +112,8 @@ def parse_dates(s, fmt, notes, name):
 def run_engine(m, iss, po, csl, h_pct, po_cost, lt_var, fmt):
     notes = []
     m = m.copy(); m["Item_Code"] = code(m["Item_Code"]); m = m[~m["Item_Code"].isin(["", "NAN"])]
+    tot = m["Item_Code"].str.contains("TOTAL"); 
+    if tot.any(): notes.append(f"{int(tot.sum())} 'Total' row(s) in the stock list were ignored."); m = m[~tot]
     for c, d in [("Description", None), ("Category", "General"), ("Supplier_Name", "Unassigned"), ("Unit_Cost", 0), ("Supplier_MOQ", 1), ("Pack_Size", 1), ("Default_Lead_Days", 14)]:
         if c not in m: m[c] = m["Item_Code"] if d is None else d
     for c in ["Stores_Physical_Stock", "Unit_Cost", "Supplier_MOQ", "Pack_Size", "Default_Lead_Days"]: m[c] = to_num(m[c], c, notes)
@@ -120,7 +130,7 @@ def run_engine(m, iss, po, csl, h_pct, po_cost, lt_var, fmt):
         m = m.groupby("Item_Code", as_index=False).agg(Description=("Description", "first"), Category=("Category", "first"), Supplier_Name=("Supplier_Name", "first"),
             Stores_Physical_Stock=("Stores_Physical_Stock", "sum"), Unit_Cost=("Unit_Cost", "mean"), Supplier_MOQ=("Supplier_MOQ", "max"),
             Pack_Size=("Pack_Size", "max"), Default_Lead_Days=("Default_Lead_Days", "max"))
-    i = iss.copy(); i["Item_Code"] = code(i["Item_Code"]); i["Date"] = parse_dates(i["Date"], fmt, notes, "Usage file")
+    i = iss.copy(); i["Item_Code"] = code(i["Item_Code"]); i = i[~i["Item_Code"].isin(["", "NAN"]) & ~i["Item_Code"].str.contains("TOTAL")]; i["Date"] = parse_dates(i["Date"], fmt, notes, "Usage file")
     i["Qty"] = to_num(i["Qty_Issued"], "Qty_Issued", notes).fillna(0).clip(lower=0)
     nb = int(i["Date"].isna().sum())
     if nb: notes.append(f"{nb} usage row(s) had unreadable dates and were skipped.")
@@ -137,6 +147,7 @@ def run_engine(m, iss, po, csl, h_pct, po_cost, lt_var, fmt):
         p["PO_Date"] = parse_dates(p["PO_Date"], fmt, notes, "PO file") if "PO_Date" in p else pd.NaT
         p["GRN_Date"] = parse_dates(p["GRN_Date"], fmt, notes, "PO file") if "GRN_Date" in p else pd.NaT
         p["Open"] = to_num(p["Open_Pending_Qty"], "Open_Pending_Qty", notes).fillna(0).clip(lower=0) if "Open_Pending_Qty" in p else 0
+        if p["GRN_Date"].notna().sum() == 0 or p["PO_Date"].notna().sum() == 0: notes.append("The purchase order file has no usable order and delivery dates, so default lead days were used.")
         old = (p["Open"] > 0) & ((gmax - p["PO_Date"]).dt.days > 90)
         if old.sum(): notes.append(f"{int(old.sum())} open PO line(s) older than 90 days were ignored as probably never closed.")
         p.loc[old, "Open"] = 0
@@ -145,6 +156,8 @@ def run_engine(m, iss, po, csl, h_pct, po_cost, lt_var, fmt):
         if badlt: notes.append(f"{badlt} PO line(s) had delivery before order date and were ignored.")
         lt = c[c["LT"] >= 0].groupby("Item_Code")["LT"].agg(hm="mean", hs="std", cnt="count").reset_index()
         oq = p.groupby("Item_Code", as_index=False)["Open"].sum().rename(columns={"Open": "Open_Pending_Qty"})
+    extra = sorted(set(g["Item_Code"]) - set(m["Item_Code"]))
+    if extra: notes.append(f"{len(extra)} item code(s) in the usage file are not in your stock list and were left out (e.g. {', '.join(extra[:3])}).")
     df = m.merge(g[["Item_Code", "mu_D", "sigma_D"]], on="Item_Code", how="left").merge(lt, on="Item_Code", how="left").merge(oq, on="Item_Code", how="left")
     df["In_Usage"] = df["mu_D"].notna(); df[["mu_D", "sigma_D", "Open_Pending_Qty"]] = df[["mu_D", "sigma_D", "Open_Pending_Qty"]].fillna(0)
     df["mu_L"] = df["hm"].fillna(df["Default_Lead_Days"]); df["sigma_L"] = np.where(df["cnt"].fillna(0) > 1, df["hs"].fillna(0), df["mu_L"] * lt_var)
@@ -229,7 +242,7 @@ st.caption("Files are processed in the app server's memory during your session a
 
 mode = st.radio("Data source", ["Try sample factory data", "Upload my Excel / CSV files"], horizontal=True)
 rm = ri = rp = None
-rd = lambda f: pd.read_csv(f) if f.name.lower().endswith(".csv") else pd.read_excel(f)
+rd = lambda f: fix_header(pd.read_csv(f) if f.name.lower().endswith(".csv") else pd.read_excel(f))
 if mode.startswith("Try"):
     dm, di, dp = sample()
 else:
@@ -246,7 +259,7 @@ else:
         if not wb: st.info("Upload a workbook, or try the sample data."); st.stop()
         xl = pd.ExcelFile(wb); sh = xl.sheet_names
         s1, s2, s3 = st.columns(3); a = s1.selectbox("Stock sheet", sh); b = s2.selectbox("Usage sheet", sh, index=min(1, len(sh) - 1)); c = s3.selectbox("PO sheet (optional)", ["-- none --"] + sh)
-        rm, ri, rp = xl.parse(a), xl.parse(b), (xl.parse(c) if c != "-- none --" else None)
+        rm, ri, rp = fix_header(xl.parse(a)), fix_header(xl.parse(b)), (fix_header(xl.parse(c)) if c != "-- none --" else None)
     R = [['Item_Code', 'Stores_Physical_Stock'], ['Item_Code', 'Date', 'Qty_Issued']]
     open_it = any(x not in auto_detect(d, r) for d, r in [(rm, R[0]), (ri, R[1])] for x in r)
     with st.expander("Check columns (open this if something looks wrong)", expanded=open_it):
