@@ -3,7 +3,7 @@ import numpy as np, pandas as pd, plotly.express as px, streamlit as st
 from scipy.stats import norm
 
 st.set_page_config(page_title="OpsBench Stock Check", layout="wide", page_icon="🏭")
-FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSee7lV13AZ4594w2ZmzvB4mfUOMCOLPBbhQss-I37ng_gkksA/viewform?usp=sf_link"  # replace with your NEW form
+FEEDBACK_URL = "https://forms.gle/qPA6wpMgKTF7G4nr6"
 
 st.markdown("""<style>
 @import url('https://fonts.googleapis.com/css2?faimport io, re
